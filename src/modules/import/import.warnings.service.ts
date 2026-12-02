@@ -188,6 +188,36 @@ export async function listPendingImportWarnings(
 }
 
 /**
+ * Only the two warnings the human has not given for reviewed yet (feature 72):
+ * the descuadres and the unreadable rows with `status: 'pending'`. Same
+ * serialization and same order (`createdAt DESC, id DESC`) as
+ * `listPendingImportWarnings`, which does not change: there a reviewed
+ * unreadable row keeps being listed, here it is already resolved.
+ *
+ * Only `findMany`: it writes nothing.
+ */
+export async function listPendingWarningsOnly(prisma: AppPrismaClient): Promise<{
+  balanceMismatches: SerializedBalanceMismatch[]
+  unparsedRows: SerializedUnparsedRow[]
+}> {
+  const order = [{ createdAt: 'desc' as const }, { id: 'desc' as const }]
+
+  const [unparsedRows, balanceMismatches] = await Promise.all([
+    prisma.importUnparsedRow.findMany({ where: { status: 'pending' }, orderBy: order }),
+    prisma.importBalanceMismatch.findMany({
+      where: { status: 'pending' },
+      include: withAccountAlias,
+      orderBy: order,
+    }),
+  ])
+
+  return {
+    balanceMismatches: balanceMismatches.map(serializeBalanceMismatch),
+    unparsedRows: unparsedRows.map(serializeUnparsedRow),
+  }
+}
+
+/**
  * Marks an unreadable row reviewed (or puts it back to pending) and stores the
  * note (feature 54). Same rules as `reviewBalanceMismatch`: reversible,
  * `reviewedAt` follows the status, and the note survives both ways unless an

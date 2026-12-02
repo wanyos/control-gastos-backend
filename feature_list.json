@@ -3705,6 +3705,101 @@
           "comando": "pnpm test"
         }
       ]
+    },
+    {
+      "id": 72,
+      "name": "review-after-import",
+      "title": "Saber, después de cada importación, qué movimientos necesitan que los mire",
+      "sdd": true,
+      "intent": {
+        "_procedencia": "BORRADOR del leader (2026-11-30), escrito a petición del humano («crea el intent y yo lo reviso»), a partir de la idea 6 de docs/ideas-de-mejora.md del workspace y de la revisión del 2026-10-10 (gastos-frontend/progress/explorations/fiabilidad-de-los-datos.md). Aprobado por el humano sin cambios el 2026-12-01 («aprobado»). [humano] = lo dijo él; [leader] = propuesta del leader, a confirmar.",
+        "que_quiero": "Que la revisión de los movimientos dudosos no se haga una sola vez, sino después de cada importación [humano]. Al terminar una importación quiero ver, en un solo sitio, qué de lo que ha entrado necesita que lo mire yo, sin ir pantalla por pantalla [leader]. Reúne lo que la aplicación ya sabe detectar hoy: los movimientos dudosos de cuenta propia, las compras de inversión de MyInvestor que no son seguras, los movimientos de depósito dudosos, los descuadres de saldo, las filas que el banco no pudo leer, los traspasos con más de una pareja posible y los tramos sin datos [leader]. Lo que no resuelvo se sigue viendo después, no solo en el momento de importar, hasta que lo resuelva [leader].",
+        "por_que": "«Puede darse el caso de que hoy hagamos esta revisión, tomemos las medidas oportunas, no lo hacemos más, dentro de dos meses aparece un movimiento que puede causar fuga de datos, no hay nada para impedirlo» [humano]. Lo primordial es que los datos sean fiables [humano]. Hoy cada tipo de dudoso se consulta en un sitio distinto y el informe de la importación solo cuenta algunos [leader].",
+        "como_se_que_esta_bien": [
+          "Al importar un extracto con un movimiento que sale dudoso de cuenta propia, al terminar la importación se ve que hay uno por mirar y cuál es [leader].",
+          "Lo mismo con una compra de inversión de MyInvestor que no es segura y con un vencimiento de depósito al que no se le encuentra el capital [leader].",
+          "Cuando resuelvo uno (por ejemplo, digo si un movimiento es mío o no), deja de salir como pendiente [leader].",
+          "Si vuelvo a mirar días después sin haber resuelto nada, lo pendiente sigue saliendo [leader].",
+          "Una importación en la que no entra nada dudoso dice que no hay nada que mirar [leader].",
+          "Los totales de movimientos, Overview y Expenses by category salen igual que antes de la feature: esto solo avisa, no cambia ninguna suma [leader]."
+        ],
+        "que_no_quiero": [
+          "Que la aplicación resuelva nada sola: decido yo [leader].",
+          "Que cambie cómo se cuenta ningún movimiento [leader].",
+          "Detectar en esta feature tipos de dudoso nuevos (devoluciones que cuentan como ingreso, Bizum y dinero de familiares, pagos excepcionales, movimientos idénticos el mismo día): cada uno pide decidir su regla aparte [leader].",
+          "Tocar el frontend: la pantalla donde se ve va en una sesión suya, después [leader]."
+        ],
+        "delego_en_agente": [
+          "Dónde se ve: en el informe de la importación, en una consulta aparte que se pueda pedir en cualquier momento, o en las dos. Que lo proponga y me lo marque.",
+          "Cómo se sabe qué ha entrado en cada importación, para separar lo nuevo de lo que ya estaba pendiente. Que lo mida con la base y me lo enseñe.",
+          "SIN DECIDIR POR EL HUMANO (llevar a decisions.md como punto a confirmar): qué pasa con los dudosos que ya hay en la base antes de la feature; si salen todos como pendientes la primera vez o solo los que entren desde ahora.",
+          "SIN DECIDIR POR EL HUMANO (llevar a decisions.md como punto a confirmar): si esta feature se queda solo con lo que la aplicación ya detecta (propuesta del leader) o si incluye ya alguno de los tipos nuevos."
+        ]
+      },
+      "acceptance": [
+        "GET /api/needs-attention responde 200 con siete listas (ownershipDoubtful, uncertainPurchases, doubtfulDeposits, balanceMismatches, unparsedRows, ambiguousTransfers, gaps) y total; con nada pendiente, total 0 y listas vacías. [«en un solo sitio, sin ir pantalla por pantalla»; frase 5]",
+        "Las tres listas de movimientos traen, con la forma de GET /api/movements, los dudosos de cuenta propia (ownership doubtful), las compras de MyInvestor con investmentPurchase.certain false y los movimientos de depósito con deposit.ambiguous true. [«reúne lo que la aplicación ya sabe detectar hoy»; frases 1 y 2]",
+        "balanceMismatches y unparsedRows traen solo los avisos pending; ambiguousTransfers, los grupos de GET /api/transfers/ambiguous; gaps, los tramos de GET /api/last-imports con su cuenta o producto. [«los descuadres de saldo, las filas que el banco no pudo leer, los traspasos con más de una pareja posible y los tramos sin datos»]",
+        "Resolver con lo que ya existe (ownershipDecision, aviso reviewed, POST /api/transfers) lo quita de la siguiente respuesta; lo no resuelto sigue saliendo días después y tras otras importaciones. [frases 3 y 4; «se sigue viendo después ... hasta que lo resuelva»]",
+        "El informe de POST /api/import lleva needsAttention: las siete listas con lo que está pendiente al terminar y no lo estaba al empezar, newCount (0 y listas vacías si no entró nada pendiente) y pendingTotal; si el cálculo falla, la importación se mantiene y el bloque trae error. [«al terminar una importación quiero ver ... qué de lo que ha entrado»; frases 1, 2 y 5]",
+        "Pedir la consulta no escribe nada en la base, y los totals de GET /api/movements, los period.totals de GET /api/overview y GET /api/expenses-by-category no cambian. [frase 6; «que cambie cómo se cuenta ningún movimiento» en que_no_quiero]",
+        "docs/api-contract.md publica la ruta y el bloque del informe; ADR-047 en docs/architecture.md. [regla de contrato del workspace]"
+      ],
+      "status": "done",
+      "checks": [
+        {
+          "descripcion": "Al importar un extracto con un movimiento que sale dudoso de cuenta propia, al terminar la importación se ve que hay uno por mirar y cuál es [leader].",
+          "comando": "pnpm exec vitest run src/modules/needs-attention/needs-attention.import.test.ts -t \"an import that brings a doubtful own-account movement reports it in needsAttention with newCount 1\" | grep -E \"Tests +1 passed\""
+        },
+        {
+          "descripcion": "Lo mismo con una compra de inversión de MyInvestor que no es segura y con un vencimiento de depósito al que no se le encuentra el capital [leader].",
+          "comando": "pnpm exec vitest run src/modules/needs-attention/needs-attention.import.test.ts -t \"an import that brings an uncertain MyInvestor purchase and a maturity without principal reports both as new\" | grep -E \"Tests +1 passed\""
+        },
+        {
+          "descripcion": "Cuando resuelvo uno (por ejemplo, digo si un movimiento es mío o no), deja de salir como pendiente [leader].",
+          "comando": "pnpm exec vitest run src/modules/needs-attention/needs-attention.test.ts -t \"an item resolved with ownershipDecision, a reviewed warning or a manual transfer link no longer appears\" | grep -E \"Tests +1 passed\""
+        },
+        {
+          "descripcion": "Si vuelvo a mirar días después sin haber resuelto nada, lo pendiente sigue saliendo [leader].",
+          "comando": "pnpm exec vitest run src/modules/needs-attention/needs-attention.test.ts -t \"an unresolved item still appears days later and after another import\" | grep -E \"Tests +1 passed\""
+        },
+        {
+          "descripcion": "Una importación en la que no entra nada dudoso dice que no hay nada que mirar [leader].",
+          "comando": "pnpm exec vitest run src/modules/needs-attention/needs-attention.import.test.ts -t \"an import that brings nothing doubtful reports newCount 0 and empty lists even with older items pending\" | grep -E \"Tests +1 passed\""
+        },
+        {
+          "descripcion": "Los totales de movimientos, Overview y Expenses by category salen igual que antes de la feature: esto solo avisa, no cambia ninguna suma [leader].",
+          "comando": "pnpm exec vitest run src/modules/needs-attention/needs-attention.test.ts -t \"asking for needs-attention changes none of the three sums\" | grep -E \"Tests +1 passed\""
+        },
+        {
+          "descripcion": "Los totales de movimientos, Overview y Expenses by category salen igual que antes de la feature: esto solo avisa, no cambia ninguna suma [leader].",
+          "comando": "pnpm exec vitest run src/modules/needs-attention/needs-attention.test.ts -t \"asking for needs-attention writes nothing in the database\" | grep -E \"Tests +1 passed\""
+        },
+        {
+          "descripcion": "(añadido) La consulta reúne los siete tipos con la forma de las rutas que ya existen.",
+          "comando": "pnpm exec vitest run src/modules/needs-attention/needs-attention.test.ts -t \"lists doubtful own-account movements, uncertain purchases and doubtful deposit movements with the shape of GET /api/movements\" | grep -E \"Tests +1 passed\""
+        },
+        {
+          "descripcion": "(añadido) Lo que ya estaba pendiente antes de importar no sale como nuevo en el informe.",
+          "comando": "pnpm exec vitest run src/modules/needs-attention/needs-attention.import.test.ts -t \"an item already pending before the import is not reported as new\" | grep -E \"Tests +1 passed\""
+        },
+        {
+          "descripcion": "(añadido) El informe dice cuántas cosas quedan pendientes en total, nuevas y de antes.",
+          "comando": "pnpm exec vitest run src/modules/needs-attention/needs-attention.import.test.ts -t \"pendingTotal counts the new items plus the ones already pending\" | grep -E \"Tests +1 passed\""
+        },
+        {
+          "descripcion": "(añadido) Si el cálculo falla, la importación se guarda igual y el informe dice el error.",
+          "comando": "pnpm exec vitest run src/modules/needs-attention/needs-attention.import.test.ts -t \"if computing needsAttention fails the import stands and the block carries the error\" | grep -E \"Tests +1 passed\""
+        },
+        {
+          "descripcion": "(añadido) docs/api-contract.md describe la consulta y el apartado del informe.",
+          "comando": "pnpm exec vitest run src/modules/needs-attention/needs-attention.docs.test.ts -t \"api-contract: describes GET /api/needs-attention and the needsAttention block of the import report\" | grep -E \"Tests +1 passed\""
+        },
+        {
+          "descripcion": "(añadido) Lo demás sigue igual: la suite entera pasa.",
+          "comando": "pnpm test"
+        }
+      ]
     }
   ]
 }

@@ -24,6 +24,7 @@ import {
   processedFolderName,
 } from '../../lib/drive-structure.js'
 import { normalizeIban } from '../../lib/iban.js'
+import { todayInMadridAsDate } from '../../lib/local-date.js'
 import type { ParsedMovement, ParsedStatement } from '../../lib/parsed-statement.js'
 import type { AppPrismaClient, TransactionClient } from '../../lib/prisma.js'
 import { findOrCreateAccountFromMetadata } from '../accounts/accounts.service.js'
@@ -33,6 +34,7 @@ import {
   persistProductSnapshot,
 } from '../investments/investments.service.js'
 import type {
+  DepositMaturityMatcherRegistry,
   ProductParserAdapter,
   ProductParserRegistry,
 } from '../investments/investments.types.js'
@@ -42,7 +44,21 @@ import {
   isAfter,
   readAnchor,
 } from '../movements/movements.service.js'
-import type { BalanceAnchor, RecencyPoint } from '../movements/movements.types.js'
+import type {
+  BalanceAnchor,
+  InvestmentPurchaseMatcherRegistry,
+  RecencyPoint,
+} from '../movements/movements.types.js'
+import {
+  failedImportNeedsAttention,
+  importNeedsAttention,
+  readNeedsAttention,
+} from '../needs-attention/needs-attention.service.js'
+import type {
+  ImportNeedsAttention,
+  NeedsAttentionDeps,
+  NeedsAttentionResponse,
+} from '../needs-attention/needs-attention.types.js'
 import { detectTransfers } from '../transfers/transfers.service.js'
 import { findPerLineMismatches, findStatementBalanceMismatch } from './import.balance.service.js'
 import { persistImportWarnings } from './import.warnings.service.js'
@@ -86,6 +102,14 @@ export interface ImportPendingDeps {
    * pass it, to fix the instant they check.
    */
   now?: () => Date
+  /**
+   * The deposit and investment purchase matcher registries (feature 72), used
+   * only to read the `needsAttention` block of the report with the same rules
+   * as `GET /api/needs-attention`. Optional like `productParsers`: absent, no
+   * movement reads as a doubtful deposit or an uncertain purchase there.
+   */
+  depositMaturityMatchers?: DepositMaturityMatcherRegistry
+  investmentPurchaseMatchers?: InvestmentPurchaseMatcherRegistry
 }
 
 /** The account a file's movements belong to, and how it was obtained. */
@@ -366,6 +390,16 @@ export async function importPending(deps: ImportPendingDeps): Promise<ImportRunR
   // a corrected file of the same product and date still replaces the value.
   const storedInRun: ProductFilesStoredInRun = new Map()
 
+  // Feature 72 (R11, R14): what is pending BEFORE the file loop, outside any
+  // file transaction, so a failure here loses no file. One `today` for both
+  // reads, so a run that crosses midnight compares like with like.
+  const attentionDeps: NeedsAttentionDeps = {
+    matchers: deps.depositMaturityMatchers ?? [],
+    purchaseMatchers: deps.investmentPurchaseMatchers ?? [],
+    today: todayInMadridAsDate((deps.now ?? (() => new Date()))()),
+  }
+  const pendingBefore = await readNeedsAttentionSafely(prisma, attentionDeps)
+
   for (const bank of await listBankFolders(client, rootFolderId)) {
     const bankSlug = normalizeBankName(bank.name)
     for (const year of await listYearFolders(client, bank.id)) {
@@ -463,7 +497,39 @@ export async function importPending(deps: ImportPendingDeps): Promise<ImportRunR
   const transfers = await detectTransfers(prisma)
   const categorization = await applyCategoryRules(prisma)
   const closing = await closeImportedMovements(prisma)
-  return { ...totals(files), files, transfers, categorization, ...closing }
+  // Feature 72: AFTER the closing step, so the block sees what the import left.
+  const needsAttention = await reportNeedsAttention(prisma, attentionDeps, pendingBefore)
+  return { ...totals(files), files, transfers, categorization, ...closing, needsAttention }
+}
+
+type NeedsAttentionRead = NeedsAttentionResponse | { error: { code: string; message: string } }
+
+/** A read of `GET /api/needs-attention` that never throws: its failure comes back as data. */
+async function readNeedsAttentionSafely(
+  prisma: AppPrismaClient,
+  deps: NeedsAttentionDeps,
+): Promise<NeedsAttentionRead> {
+  try {
+    return await readNeedsAttention(prisma, deps)
+  } catch (error) {
+    return { error: describeClosingError(error) }
+  }
+}
+
+/**
+ * The `needsAttention` block (feature 72): what is pending now and was not
+ * before the file loop. If the read before or the one now failed, the block
+ * carries the error and nothing else (R14); the import itself already stands.
+ */
+async function reportNeedsAttention(
+  prisma: AppPrismaClient,
+  deps: NeedsAttentionDeps,
+  before: NeedsAttentionRead,
+): Promise<ImportNeedsAttention> {
+  if ('error' in before) return failedImportNeedsAttention(before.error)
+  const after = await readNeedsAttentionSafely(prisma, deps)
+  if ('error' in after) return failedImportNeedsAttention(after.error)
+  return importNeedsAttention(before, after)
 }
 
 /** The two fields the closing step adds to the import report. */
@@ -510,7 +576,8 @@ async function closeImportedMovements(prisma: AppPrismaClient): Promise<ClosingR
  * Same sanitizing pattern as `describeDetectionError` in the transfers module
  * (copied, not shared: it sanitizes the same, different module): an `AppError`
  * travels with its own stable code, anything else is reported generically so
- * no internal detail can leak into the report.
+ * no internal detail can leak into the report. Since feature 72 it also
+ * sanitizes a failure of the `needsAttention` block.
  */
 function describeClosingError(error: unknown): { code: string; message: string } {
   if (error instanceof AppError) {

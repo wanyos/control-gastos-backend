@@ -740,6 +740,18 @@ describe('importPending', () => {
       // The closing step runs too, and the test database has no seed
       // categories: `null`, never an absent field (2026-10-16).
       closing: null,
+      // Feature 72: always present; nothing pending before nor after.
+      needsAttention: {
+        ownershipDoubtful: [],
+        uncertainPurchases: [],
+        doubtfulDeposits: [],
+        balanceMismatches: [],
+        unparsedRows: [],
+        ambiguousTransfers: [],
+        gaps: [],
+        newCount: 0,
+        pendingTotal: 0,
+      },
     })
     expect(get).not.toHaveBeenCalled()
     expect(update).not.toHaveBeenCalled()

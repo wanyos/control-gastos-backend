@@ -4,6 +4,7 @@ import type { ParsedStatement, UnparsedRow } from '../../lib/parsed-statement.js
 import type { CategorizationResult } from '../category-rules/category-rules.types.js'
 import type { ProductImportResult } from '../investments/investments.types.js'
 import type { ConfirmAllMovementsResult } from '../movements/movements.types.js'
+import type { ImportNeedsAttention } from '../needs-attention/needs-attention.types.js'
 import type { TransferDetectionResult } from '../transfers/transfers.types.js'
 import type { BalanceMismatch } from './import.balance.service.js'
 
@@ -155,6 +156,14 @@ export interface ImportRunResult {
   closing: ConfirmAllMovementsResult | null
   /** Present only when the closing step failed; the import itself stands. */
   closingError?: { code: string; message: string }
+  /**
+   * What became pending during this import (feature 72, R11–R14): the seven
+   * lists of `GET /api/needs-attention` read before the file loop and after the
+   * closing step, keeping only what is in the second read and not in the first.
+   * Always present. If either read fails, the import stands and the block comes
+   * with `newCount: 0`, `pendingTotal: null`, empty lists and `error`.
+   */
+  needsAttention: ImportNeedsAttention
 }
 
 /**

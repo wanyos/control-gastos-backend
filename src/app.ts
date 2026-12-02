@@ -17,6 +17,7 @@ import type {
 import ingestionRoutes from './modules/ingestion/ingestion.routes.js'
 import lastImportsRoutes from './modules/last-imports/last-imports.routes.js'
 import movementsRoutes from './modules/movements/movements.routes.js'
+import needsAttentionRoutes from './modules/needs-attention/needs-attention.routes.js'
 import type { InvestmentPurchaseMatcherRegistry } from './modules/movements/movements.types.js'
 import {
   classifyMyinvestorDepositMovement,
@@ -148,7 +149,21 @@ export function buildApp(config: AppConfig = loadConfig()): FastifyInstance {
   app.register(ingestionRoutes, { prefix: '/api/ingestion' })
   app.register(lastImportsRoutes, { prefix: '/api/last-imports' })
   app.register(transfersRoutes, { prefix: '/api/transfers' })
-  app.register(importRoutes, { prefix: '/api/import', parsers: bankParsers, productParsers })
+  app.register(needsAttentionRoutes, {
+    prefix: '/api/needs-attention',
+    depositMaturityMatchers,
+    investmentPurchaseMatchers,
+  })
+  // The importer gets the two matcher registries too (feature 72): the
+  // `needsAttention` block of its report is read with the same rules as
+  // `GET /api/needs-attention`.
+  app.register(importRoutes, {
+    prefix: '/api/import',
+    parsers: bankParsers,
+    productParsers,
+    depositMaturityMatchers,
+    investmentPurchaseMatchers,
+  })
 
   return app
 }

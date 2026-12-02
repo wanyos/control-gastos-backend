@@ -268,7 +268,7 @@ function searchTerm(q: string | undefined): string | undefined {
  * without the last key a page boundary falling on such a tie repeats one row and
  * never returns the other.
  */
-const movementListOrder: Prisma.MovementOrderByWithRelationInput[] = [
+export const movementListOrder: Prisma.MovementOrderByWithRelationInput[] = [
   { bookingDate: 'desc' },
   { daySequence: { sort: 'desc', nulls: 'last' } },
   { id: 'desc' },
@@ -381,14 +381,29 @@ export async function listMovements(
   ])
 
   return {
-    movements: pageRows.map((row): ListedMovement => ({
-      ...serializeMovement(row),
-      deposit: serializeDeposit(deposits.get(row.id)),
-      ownership: serializeOwnership(ownership.get(row.id)),
-      investmentPurchase: serializeInvestmentPurchase(purchases.get(row.id)),
-    })),
+    movements: pageRows.map((row) => toListedMovement(row, deposits, ownership, purchases)),
     pagination: { page: query.page, pageSize: query.pageSize, total, totalPages },
     totals: serializeTotals(computeTotals(totalsRows, deposits, ownership, purchases)),
+  }
+}
+
+/**
+ * One movement exactly as `GET /api/movements` lists it: the stored row plus the
+ * three readings computed when reading (`deposit`, `ownership`,
+ * `investmentPurchase`). Exported since feature 72 so `GET /api/needs-attention`
+ * lists its movements with this same shape, without a second copy of it.
+ */
+export function toListedMovement(
+  row: MovementWithRelations,
+  deposits: Map<number, DepositMovementReading>,
+  ownership: Map<number, OwnershipReading>,
+  purchases: Map<number, InvestmentPurchaseReading>,
+): ListedMovement {
+  return {
+    ...serializeMovement(row),
+    deposit: serializeDeposit(deposits.get(row.id)),
+    ownership: serializeOwnership(ownership.get(row.id)),
+    investmentPurchase: serializeInvestmentPurchase(purchases.get(row.id)),
   }
 }
 

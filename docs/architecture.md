@@ -3877,6 +3877,81 @@ Errores: cualquier throw de dominio → error-handler central → respuesta HTTP
     MyInvestor en las sumas); lo comprueba
     `src/modules/movements/movements.investment-purchases.docs.test.ts`.
 
+### ADR-047: Lo que necesita que lo mire el humano se reúne al leer, con los lectores que ya existen; el informe de la importación lleva lo que pasó a pendiente durante esa importación, comparando antes y después, sin guardar nada
+
+- **Fecha:** 2026-12-02
+- **Estado:** aceptada (implementada en la feature #72 `review-after-import`, SDD;
+  hoja aprobada por el humano el 2026-12-02). Se apoya en ADR-035 (depósitos),
+  ADR-040 (cuentas propias), ADR-044 (tramos sin datos) y ADR-046 (compras de
+  MyInvestor) y no revisa ninguno.
+- **Contexto:** la app ya detecta siete tipos de cosas dudosas —movimientos
+  dudosos de cuenta propia (F62), compras de MyInvestor sin certeza (F71),
+  movimientos de depósito dudosos (F57), descuadres de saldo y filas que el parser
+  no pudo leer (F48), traspasos con más de una pareja posible (F40/F49) y tramos sin
+  datos (F69)—, pero cada uno se ve en una pantalla distinta. El humano quiere
+  verlos en un solo sitio después de cada importación, saber cuáles han entrado con
+  esa importación, y que lo que no resuelve se siga viendo después. No quiere que se
+  detecte nada nuevo, que la app resuelva nada sola ni que cambie ninguna suma.
+- **Decisión:**
+  1. **Un módulo nuevo que reúne, no que detecta:** `src/modules/needs-attention/`,
+     con una ruta de solo lectura, `GET /api/needs-attention`, sin parámetros, a
+     fecha de hoy en Madrid. `readNeedsAttention` llama a los lectores que ya
+     existen, sin copiarlos: `readOwnership`, `readDepositMovements`,
+     `readInvestmentPurchases`, `listPendingWarningsOnly`, `listAmbiguousTransfers`
+     y `getLastImports`. Los movimientos elegidos se leen con un solo `findMany` y se
+     serializan con `toListedMovement`, la misma función que usa `listMovements`
+     (extraída de ella en esta feature), así que tienen la forma de
+     `GET /api/movements`. Solo `find*`: no escribe nada.
+  2. **Las mismas reglas que las pantallas de hoy.** El módulo recibe de `src/app.ts`
+     los mismos registros de banco que `GET /api/movements`
+     (`depositMaturityMatchers` e `investmentPurchaseMatchers`, ADR-015), así que no
+     puede decir que algo es dudoso y que la lista de movimientos diga otra cosa.
+  3. **Siete listas y `total`.** Un movimiento dudoso por dos motivos sale en las dos
+     listas y cuenta dos; un grupo de traspasos cuenta uno y un tramo cuenta uno.
+  4. **El informe de `POST /api/import` lleva el bloque `needsAttention`.**
+     `importPending` llama a `readNeedsAttention` **antes** del bucle de archivos
+     (fuera de toda transacción de archivo) y **después** del cierre automático, con
+     un mismo `today` para las dos lecturas. `diffNeedsAttention` (pura) se queda con
+     lo que está en la segunda y no en la primera, comparando por el `id` del
+     movimiento, el `id` del aviso, los `id` ordenados de los movimientos de un grupo
+     de traspasos, y la cuenta o el producto más los dos extremos de un tramo.
+     `newCount` cuenta lo nuevo; `pendingTotal` es el `total` de la segunda lectura.
+  5. **Si una de las dos lecturas falla, la importación sigue:** el bloque sale con
+     `newCount: 0`, `pendingTotal: null`, las listas vacías y `error` saneado con el
+     mismo patrón que el cierre (`describeClosingError`). Si falla la de antes, la de
+     después no se hace.
+- **Alternativas descartadas:**
+  - **Una tabla de importaciones y una columna en cada movimiento con la importación
+    que lo trajo:** permitiría decir «entró el día X», pero cuesta una migración, una
+    columna en `Movement` y un escritor más en cada transacción de archivo, y ninguna
+    frase del humano lo pide. Comparar antes y después da lo mismo para el informe sin
+    escribir nada.
+  - **Agrupar por el instante de guardado (`Movement.createdAt`)**, como los tramos
+    de ADR-044: cada archivo tiene su instante, no cada importación (medido el
+    2026-12-01: 20 instantes en 10 días; archivos de una misma importación a segundos
+    y, un día, a hasta 35 minutos), y no cubre lo que no es un movimiento nuevo.
+  - **Solo el informe, sin ruta aparte:** lo pendiente de antes no se volvería a ver
+    sin importar.
+  - **Ampliar `GET /api/import/warnings`** con los demás tipos: «aviso» está aprobado
+    solo para los dos de la F48 (`docs/vocabulary.md`).
+- **Consecuencias:**
+  - Lo que no tiene forma de resolverse desde la app se queda en la ruta para
+    siempre: las compras sin certeza (la F71 no las deshace), un movimiento de
+    depósito dudoso cuyo archivo de producto no llega nunca y un tramo que de verdad
+    está vacío. Una marca de «lo he mirado» sería otra feature (punto 4 de
+    `specs/72-review-after-import/decisions.md`).
+  - Un movimiento antiguo que pasa a dudoso por algo que acaba de entrar sale como
+    nuevo en el informe, y un grupo de traspasos que crece o un tramo que se acorta
+    también: es algo que la importación ha cambiado.
+  - `deposit`, `ownership` e `investmentPurchase`, que ADR-046 (punto 6) describía
+    como campos que solo viajan en `GET /api/movements`, viajan también en las tres
+    listas de movimientos de `GET /api/needs-attention`.
+  - Cada importación hace dos lecturas más de todo lo pendiente. Ninguna suma cambia:
+    el módulo no toca `computeTotals` ni `isCountedExpense`.
+  - Sin migración, sin tabla y sin columna. Contrato en `docs/api-contract.md`
+    (§`GET /api/needs-attention` y el campo `needsAttention` de §`POST /api/import`);
+    lo comprueba `src/modules/needs-attention/needs-attention.docs.test.ts`.
+
 ## Qué NO hacer
 
 - **No importar el cliente de Prisma en una ruta.** El acceso a datos vive en

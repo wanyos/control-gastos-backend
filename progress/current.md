@@ -26,7 +26,13 @@
 **Nivel de consumo:** medio _(bajo / medio / alto; en alto, qué fases usan `fable`)_
 
 
-**Ninguna feature en curso.**
+## F72 `review-after-import` — CERRADA (2026-12-02, sin commit)
+
+**Qué se hizo:** idea de mejora 6 del workspace. `GET /api/needs-attention` reúne en un solo sitio los siete tipos de dudoso que la app ya detectaba (`ownershipDoubtful`, `uncertainPurchases`, `doubtfulDeposits`, `balanceMismatches`, `unparsedRows`, `ambiguousTransfers`, `gaps`) con su `total`, y el informe de `POST /api/import` añade `needsAttention` con lo que está pendiente al terminar y no lo estaba al empezar (`newCount`) y `pendingTotal`. No guarda nada ni cambia ninguna suma. ADR-047. SDD, lotes A y B; review 1 `CHANGES_REQUESTED`, review 2 `APPROVED` → [resumen](summaries/review-after-import.md), [implementación](implementations/review-after-import.md), [revisión](reviews/review-after-import.md).
+**Estado:** `done` en `feature_list.json`, línea en `history.md`, fila E5 de `docs/roadmap.md`, idea 6 de `../docs/ideas-de-mejora.md` marcada hecha. Sin commit. Sin migración. Pendiente fuera de este proyecto (anotado en `docs/roadmap.md` §E8): que una sesión del frontend use `GET /api/needs-attention` y el bloque `needsAttention`.
+**Pendiente del humano, sin prisa:** decidir si se abre la feature de la marca «lo he mirado» (punto 4 de `specs/72-review-after-import/decisions.md`); si no, lo que no tiene forma de resolverse saldrá siempre en la consulta.
+
+**Mantenimiento 2026-11-21 — CERRADO, sin commit:** dependencias actualizadas dentro de su major, reviewer `APPROVED` → `implementations/`, `reviews/` y `summaries/` `dependency-upgrade-2026-11.md`. Abrió el cabo 34 de `docs/roadmap.md` (`effect`). Sus cambios (`package.json`, `pnpm-lock.yaml`, `docs/stack.md`) siguen en el árbol de trabajo junto a los de la F72.
 
 ## F71 `myinvestor-investment-purchases` — CERRADA (2026-11-10, sin commit todavía)
 

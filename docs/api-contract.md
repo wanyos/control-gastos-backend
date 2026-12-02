@@ -1263,7 +1263,9 @@ emparejar sale siempre.
   respuestas que devuelven movimientos serializados; `deposit` **solo** viaja en esta
   respuesta: las de `PATCH /api/movements`, `PATCH /api/movements/:id` y
   `/api/transfers` no lo llevan. `ownership` e `investmentPurchase` tampoco:
-  **solo** viajan en esta respuesta.
+  **solo** viajan en esta respuesta. Desde la feature 72 los tres viajan también
+  en las tres listas de movimientos de
+  [`GET /api/needs-attention`](#get-apineeds-attention), que tienen esta misma forma.
 - `movements[].deposit` (feature 57): `null` si el movimiento **no es de
   depósito**; si lo es, un objeto que dice qué clase de movimiento de depósito es
   y cuánto suma en los `totals` (la regla, en
@@ -1752,7 +1754,8 @@ Sin `categoryId` en el body, `categorySource` no cambia.
 - `movements`: **los movimientos ya cambiados**, serializados con la misma forma
   que cada elemento de `movements` en `GET /api/movements` (con su `account` y su
   `category` embebidos), **salvo `deposit`**, `ownership` e `investmentPurchase`,
-  que solo viajan en `GET /api/movements` (features 57, 62 y 71). Vienen para
+  que solo viajan en `GET /api/movements` (features 57, 62 y 71) y en
+  `GET /api/needs-attention` (feature 72). Vienen para
   que la pantalla no tenga que releer la lista después de cambiarlos.
 
 **Es todo o nada.** Las comprobaciones se hacen sobre el conjunto entero **antes**
@@ -1891,7 +1894,8 @@ cambia.
 **Respuesta 200** — el movimiento serializado completo (la misma forma que cada
 elemento de `movements` en `GET /api/movements`, **salvo `deposit`**,
 **`ownership`** e **`investmentPurchase`**, que solo viajan en
-`GET /api/movements` desde las features 57, 62 y 71), con su `account` y su `category` embebidos. Lleva `ownershipDecision`.
+`GET /api/movements` desde las features 57, 62 y 71 y en `GET /api/needs-attention`
+desde la feature 72), con su `account` y su `category` embebidos. Lleva `ownershipDecision`.
 
 **Errores**
 | Código HTTP | `code`             | Cuándo                                                            |
@@ -1934,7 +1938,8 @@ a mano una pareja que tú mismo deshiciste es legítimo.
 
 `movements` son los dos movimientos serializados completos (la misma forma que
 en `GET /api/movements`, salvo `deposit`, `ownership` e `investmentPurchase`, que
-solo viajan allí desde las features 57, 62 y 71), en el orden en que llegaron
+solo viajan allí desde las features 57, 62 y 71 y en `GET /api/needs-attention`
+desde la feature 72), en el orden en que llegaron
 los ids.
 
 **Traspasos y la marca `excludedFromTotals` (feature 49).** Son independientes:
@@ -2020,7 +2025,8 @@ respuesta sigue trayendo todas las parejas.
   forma que cada elemento de `movements` en
   [`GET /api/movements`](#get-apimovements) (con `account` y `category`
   embebidos), salvo `deposit`, `ownership` e `investmentPurchase`, que solo viajan
-  allí desde las features 57, 62 y 71.
+  allí desde las features 57, 62 y 71 y en `GET /api/needs-attention` desde la
+  feature 72.
   **Primero el `expense`, después el `income`.**
 - **Orden de las parejas:** de la más reciente a la más antigua, según la
   `bookingDate` **más reciente de sus dos piernas**. Si dos parejas empatan en
@@ -3218,6 +3224,211 @@ que dé 404. Solo los genéricos (500) del handler central.
 
 ---
 
+### `GET /api/needs-attention`
+
+Lo que necesita que lo mires (feature 72, 2026-12-02): reúne en una sola
+respuesta los **siete tipos de cosas dudosas que la app ya detecta** y que siguen
+sin resolver. **No detecta nada nuevo**: cada lista sale del mismo cálculo que la
+ruta que ya enseña ese tipo, así que esta respuesta y esas rutas nunca dicen cosas
+distintas. **No resuelve nada sola**: cada elemento se resuelve con la ruta que ya
+existe para él (ver abajo). Es de solo lectura: **no escribe nada en la base** y
+**no cambia ninguna suma** (ni los `totals` de `GET /api/movements`, ni los
+`period.totals` de `GET /api/overview`, ni lo que cuenta como gasto
+`GET /api/expenses-by-category`).
+
+**Se calcula en cada petición y no se guarda nada.** Lo que no resuelves sigue
+saliendo en cada petición, pasen los días que pasen y aunque entre medias haya
+otras importaciones; lo que resuelves deja de salir en la siguiente.
+
+**No tiene parámetros**: responde a fecha de hoy en el calendario de Madrid (la
+fecha que usa `gaps`). Un parámetro de querystring desconocido **se descarta antes
+del handler** — nunca es un 400 —, igual que en `GET /api/last-imports`.
+
+| Campo | Tipo | Qué es |
+| --- | --- | --- |
+| `ownershipDoubtful` | lista de movimientos | Los movimientos que `GET /api/movements` devolvería ahora con `ownership.status: "doubtful"` (dudosos de cuenta propia, feature 62). |
+| `uncertainPurchases` | lista de movimientos | Los que devolvería con `investmentPurchase.certain: false` (compras de inversión de MyInvestor sin certeza, feature 71). |
+| `doubtfulDeposits` | lista de movimientos | Los que devolvería con `deposit.ambiguous: true` (movimientos de depósito dudosos, feature 57). |
+| `balanceMismatches` | lista de descuadres | Los descuadres de saldo con `status: "pending"`, con la forma de `balanceMismatches[]` de `GET /api/import/warnings`. |
+| `unparsedRows` | lista de filas | Las filas que el parser no pudo leer con `status: "pending"`, con la forma de `unparsedRows[]` de `GET /api/import/warnings`. **Ninguna** con `status: "reviewed"`. |
+| `ambiguousTransfers` | lista de grupos | Los grupos que devolvería ahora `GET /api/transfers/ambiguous` en `ambiguous`, con la misma forma (`amount` y `movements`). |
+| `gaps` | lista de tramos | Cada tramo `{ from, to }` que devolvería ahora `GET /api/last-imports`, de cuentas y de productos, diciendo de quién es (tabla de abajo). |
+| `total` | int | Cuántos elementos hay sumando las siete listas. Un grupo de `ambiguousTransfers` cuenta **1**, un tramo de `gaps` cuenta **1**. |
+
+**Las tres listas de movimientos.** Cada elemento tiene **exactamente la misma
+forma** que un elemento de `movements[]` de
+[`GET /api/movements`](#get-apimovements), con su `account` y su `category`
+embebidos y con `deposit`, `ownership` e `investmentPurchase`. Un movimiento que
+es dudoso por dos motivos (por ejemplo, dudoso de cuenta propia y compra sin
+certeza) **sale en las dos listas y cuenta 2** en `total`: son dos cosas
+distintas que mirar.
+
+Cada elemento de `gaps`:
+
+| Campo | Tipo | Qué es |
+| --- | --- | --- |
+| `accountId` | int o `null` | El `id` de la cuenta del tramo; `null` si el tramo es de un producto. |
+| `productId` | int o `null` | El `id` del producto del tramo; `null` si es de una cuenta. Siempre uno de los dos es `null` y el otro no. |
+| `bank` | string | El banco de la cuenta o del producto. |
+| `name` | string | El `alias` de la cuenta, o el `name` del producto. |
+| `from` | string `YYYY-MM-DD` | Primer día sin datos, tal cual `GET /api/last-imports`. |
+| `to` | string `YYYY-MM-DD` | Último día sin datos, tal cual `GET /api/last-imports`. |
+
+**Orden de cada lista** (estable):
+
+| Lista | Orden |
+| --- | --- |
+| `ownershipDoubtful`, `uncertainPurchases`, `doubtfulDeposits` | El de `GET /api/movements`: `bookingDate DESC, daySequence DESC` (nulos detrás), `id DESC`. |
+| `balanceMismatches`, `unparsedRows` | El de `GET /api/import/warnings`: de lo más reciente a lo más antiguo por `detectedAt`, y a igualdad, `id` descendente. |
+| `ambiguousTransfers` | El de `GET /api/transfers/ambiguous`. |
+| `gaps` | Primero los de las cuentas y después los de los productos, en el orden en que `GET /api/last-imports` lista las cuentas y los productos; dentro de cada cuenta o producto, en orden cronológico. |
+
+**Cómo se resuelve hoy cada tipo** (con lo que ya existe; esta ruta no añade
+ninguna forma nueva de resolver):
+
+| Lista | Cómo deja de salir |
+| --- | --- |
+| `ownershipDoubtful` | Con [`PATCH /api/movements/:id`](#patch-apimovementsid) y `ownershipDecision` `"mine"` o `"not_mine"`. |
+| `balanceMismatches` | Con [`PATCH /api/import/warnings/balance-mismatches/:id`](#patch-apiimportwarningsbalance-mismatchesid) y `status: "reviewed"`. |
+| `unparsedRows` | Con [`PATCH /api/import/warnings/unparsed-rows/:id`](#patch-apiimportwarningsunparsed-rowsid) y `status: "reviewed"`. |
+| `ambiguousTransfers` | Enlazando las dos piernas con [`POST /api/transfers`](#post-apitransfers): en la siguiente petición el grupo habrá cambiado o desaparecido. |
+| `uncertainPurchases` | **No hay ruta para darla por buena** (feature 71): sale mientras la regla de [Compras de inversión de MyInvestor en las sumas](#compras-de-inversión-de-myinvestor-en-las-sumas) la siga leyendo como compra sin certeza. |
+| `doubtfulDeposits` | **No hay ruta para resolverlo**: sale mientras [la regla de los depósitos](#movimientos-de-depósito-en-las-sumas) no le encuentre capital cierto o apertura (por ejemplo, hasta que llegue el archivo de producto del depósito con su `maturityDate` y su `principal`). |
+| `gaps` | **No hay ruta para resolverlo**: sale mientras `GET /api/last-imports` lo siga dando como tramo sin datos. Un tramo que de verdad está vacío sale siempre. |
+
+Ejemplo (inventado): un dudoso de cuenta propia, una compra sin certeza, un
+descuadre y un mes sin foto de un producto.
+
+```json
+{
+  "ownershipDoubtful": [
+    {
+      "id": 214,
+      "type": "expense",
+      "bookingDate": "2026-11-18",
+      "valueDate": "2026-11-18",
+      "amount": "263.40",
+      "description": "TRANSF A TRADE REPUBLIC INVENTADA",
+      "balanceAfter": "3187.55",
+      "currency": "EUR",
+      "note": null,
+      "accountId": 1,
+      "account": {
+        "id": 1,
+        "iban": "ES0000000000000000000236",
+        "bank": "bankinter",
+        "alias": "bankinter ···0236",
+        "type": "checking"
+      },
+      "categoryId": 9,
+      "categorySource": "closing",
+      "category": { "id": 9, "name": "Otros gastos", "kind": "expense", "parentId": null },
+      "paymentMethod": null,
+      "origin": "imported",
+      "status": "confirmed",
+      "transferId": null,
+      "excludedFromTotals": false,
+      "ownershipDecision": null,
+      "daySequence": 1,
+      "createdAt": "2026-11-20T08:12:00.000Z",
+      "updatedAt": "2026-11-20T08:12:00.000Z",
+      "deposit": null,
+      "ownership": {
+        "status": "doubtful",
+        "ownAccountId": 4,
+        "ownAccountName": "Cartera indexada inventada",
+        "matchedText": "Trade Republic"
+      },
+      "investmentPurchase": null
+    }
+  ],
+  "uncertainPurchases": [
+    {
+      "id": 207,
+      "type": "expense",
+      "bookingDate": "2026-11-12",
+      "valueDate": "2026-11-13",
+      "amount": "118.65",
+      "description": "FONDO INVENTADO GLOBAL INDX",
+      "balanceAfter": "1452.09",
+      "currency": "EUR",
+      "note": null,
+      "accountId": 2,
+      "account": {
+        "id": 2,
+        "iban": "ES0000000000000000004417",
+        "bank": "myinvestor",
+        "alias": "myinvestor ···4417",
+        "type": "checking"
+      },
+      "categoryId": 9,
+      "categorySource": "closing",
+      "category": { "id": 9, "name": "Otros gastos", "kind": "expense", "parentId": null },
+      "paymentMethod": null,
+      "origin": "imported",
+      "status": "confirmed",
+      "transferId": null,
+      "excludedFromTotals": false,
+      "ownershipDecision": null,
+      "daySequence": 1,
+      "createdAt": "2026-11-20T08:12:03.000Z",
+      "updatedAt": "2026-11-20T08:12:03.000Z",
+      "deposit": null,
+      "ownership": null,
+      "investmentPurchase": { "certain": false }
+    }
+  ],
+  "doubtfulDeposits": [],
+  "balanceMismatches": [
+    {
+      "id": 7,
+      "file": { "bank": "bankinter", "year": "2026", "name": "movs.xlsx" },
+      "accountId": 1,
+      "accountAlias": "bankinter ···0236",
+      "accountBank": "bankinter",
+      "accountIban": "ES0000000000000000000236",
+      "date": "2026-11-04",
+      "computed": "-37.20",
+      "fromFile": "-27.20",
+      "difference": "-10.00",
+      "check": "per-line",
+      "status": "pending",
+      "note": null,
+      "detectedAt": "2026-11-20T08:12:00.000Z",
+      "lastSeenAt": "2026-11-20T08:12:00.000Z"
+    }
+  ],
+  "unparsedRows": [],
+  "ambiguousTransfers": [],
+  "gaps": [
+    {
+      "accountId": null,
+      "productId": 7,
+      "bank": "myinvestor",
+      "name": "Fondo X",
+      "from": "2026-09-01",
+      "to": "2026-09-30"
+    }
+  ],
+  "total": 4
+}
+```
+
+Con nada pendiente de ningún tipo, la respuesta es `200` con `total: 0` y las siete
+listas vacías (no es un error).
+
+**Errores**
+
+Ninguno propio: sin parámetros no hay 400 posible y no hay recurso direccionable
+que dé 404. Un fallo de la base es un **500 `INTERNAL_SERVER_ERROR`** con el cuerpo
+genérico (a diferencia del bloque `needsAttention` del informe de
+[`POST /api/import`](#post-apiimport), que si falla no rompe la importación).
+
+> Solo existe el `GET`: este endpoint **no escribe nada** (no hay `POST`, ni
+> `PATCH`, ni `DELETE` bajo `/api/needs-attention`).
+
+---
+
 ## Ingesta desde Google Drive
 
 > **Feature "drive-read" (2026-08-03).** Primera lectura de archivos de banco
@@ -3553,7 +3764,33 @@ contador ni una posición que se renumere, a diferencia de la de los movimientos
     "conflicts": [],
     "unmatched": 5
   },
-  "closing": { "categorized": { "expense": 5, "income": 0 }, "confirmed": 41 }
+  "closing": { "categorized": { "expense": 5, "income": 0 }, "confirmed": 41 },
+  "needsAttention": {
+    "ownershipDoubtful": [],
+    "uncertainPurchases": [],
+    "doubtfulDeposits": [],
+    "balanceMismatches": [],
+    "unparsedRows": [],
+    "ambiguousTransfers": [
+      {
+        "amount": "500.00",
+        "movements": [
+          { "id": 12, "accountId": 1, "accountAlias": "bankinter ···0236",
+            "accountBank": "bankinter", "accountIban": "ES0000000000000000000236",
+            "type": "expense", "bookingDate": "2026-08-01", "description": "TRANSFERENCIA" },
+          { "id": 40, "accountId": 2, "accountAlias": "openbank ···1111",
+            "accountBank": "openbank", "accountIban": "ES0000000000000000001111",
+            "type": "income", "bookingDate": "2026-08-01", "description": "TRANSFERENCIA RECIBIDA" },
+          { "id": 41, "accountId": 3, "accountAlias": "n26 ···2222",
+            "accountBank": "n26", "accountIban": "ES0000000000000000002222",
+            "type": "income", "bookingDate": "2026-08-02", "description": "ABONO" }
+        ]
+      }
+    ],
+    "gaps": [],
+    "newCount": 1,
+    "pendingTotal": 6
+  }
 }
 ```
 
@@ -3722,6 +3959,64 @@ contador ni una posición que se renumere, a diferencia de la de los movimientos
   con el mismo patrón que `transfers.error` y `categorization.error`. La importación
   **no se pierde**: los informes por archivo, `transfers`, `categorization` y el
   código HTTP no cambian, y `closing` viaja a `null`.
+- `needsAttention` (feature 72, 2026-12-02): lo que **ha pasado a necesitar que lo
+  mires durante esta importación**. Lleva las mismas siete listas que
+  [`GET /api/needs-attention`](#get-apineeds-attention), con la misma forma y el
+  mismo orden, pero en cada una **solo los elementos que están pendientes al
+  terminar la importación y no lo estaban al empezarla**. **Siempre presente**,
+  vaya como vaya (misma regla que `transfers` y `categorization`).
+
+  **Qué cuenta como nuevo.** La importación lee lo pendiente (lo mismo que
+  respondería `GET /api/needs-attention`) **antes** de recorrer los archivos y
+  **después** del cierre automático (`closing`), y se queda con lo que está en la
+  segunda lectura y no en la primera. **No se guarda nada**: la base no apunta qué
+  movimiento trajo cada importación. Dos elementos son el mismo si coinciden en:
+
+  | Lista | Se comparan por |
+  | --- | --- |
+  | `ownershipDoubtful`, `uncertainPurchases`, `doubtfulDeposits` | El `id` del movimiento. |
+  | `balanceMismatches`, `unparsedRows` | El `id` del aviso. |
+  | `ambiguousTransfers` | Los `id` de todos sus movimientos. |
+  | `gaps` | La cuenta o el producto (`accountId` / `productId`) y los dos extremos `from` y `to`. |
+
+  Lo que eso significa:
+
+  - Lo que **ya estaba pendiente antes** de la importación **no sale** aquí, aunque
+    siga pendiente: para verlo está `GET /api/needs-attention`, y `pendingTotal`
+    dice cuántos hay en total.
+  - Un movimiento **antiguo** que pasa a ser dudoso por algo que acaba de entrar
+    (un vencimiento que ahora tiene dos aperturas posibles) **sale como nuevo**.
+  - Un grupo de traspasos que gana un movimiento, o un tramo sin datos que se
+    acorta, cambia y **sale como nuevo**.
+  - Una fila ilegible que ya estaba pendiente y vuelve a aparecer al reimportar el
+    mismo archivo conserva su `id` y **no** sale como nueva.
+
+  | Campo | Tipo | Qué es |
+  | --- | --- | --- |
+  | las siete listas | listas | Como en `GET /api/needs-attention`, solo con lo nuevo. Vacías si no entró nada pendiente. |
+  | `newCount` | int | Cuántos elementos hay sumando las siete listas de este bloque (un grupo cuenta 1, un tramo cuenta 1). `0`, con las siete listas vacías, si la importación no trajo nada que mirar, **aunque queden pendientes cosas de antes**. |
+  | `pendingTotal` | int o `null` | El `total` que daría `GET /api/needs-attention` al terminar la importación: lo nuevo **más** lo que ya estaba pendiente. `null` solo si el cálculo falló. |
+  | `error` | `{ code, message }` | **Solo presente** si falló el cálculo de este bloque, al empezar o al terminar. Saneado con el mismo patrón que `closingError`. |
+
+  **Si el cálculo falla**, la importación **no se pierde**: los archivos se
+  guardan y se mueven a `procesados/` igual que si el bloque no existiera, los
+  informes por archivo, `transfers`, `categorization`, `closing` y el código HTTP no
+  cambian, y el bloque viaja con `newCount: 0`, `pendingTotal: null`, las siete
+  listas vacías y `error`:
+
+  ```json
+  {
+    "ownershipDoubtful": [], "uncertainPurchases": [], "doubtfulDeposits": [],
+    "balanceMismatches": [], "unparsedRows": [], "ambiguousTransfers": [], "gaps": [],
+    "newCount": 0,
+    "pendingTotal": null,
+    "error": { "code": "INTERNAL_SERVER_ERROR", "message": "Unexpected failure" }
+  }
+  ```
+
+  El bloque solo avisa: **no cambia ninguna suma** ni resuelve nada. En el ejemplo
+  de arriba la importación trajo un grupo de traspasos dudoso nuevo (`newCount: 1`)
+  y quedan 6 cosas pendientes en total, contando las de antes (`pendingTotal: 6`).
 
 > 🔴 **`GET /api/accounts` NO cambia.** El descuadre se ve **solo aquí**, en el informe
 > de la importación. Ni `GET /api/accounts` ni `GET /api/accounts/:id` ganan campo

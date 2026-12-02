@@ -1,7 +1,11 @@
 import type { FastifyInstance } from 'fastify'
 
 import { ConflictError } from '../../errors/app-error.js'
-import type { ProductParserRegistry } from '../investments/investments.types.js'
+import type {
+  DepositMaturityMatcherRegistry,
+  ProductParserRegistry,
+} from '../investments/investments.types.js'
+import type { InvestmentPurchaseMatcherRegistry } from '../movements/movements.types.js'
 import { importDb, importPending } from './import.service.js'
 import type { BankParserRegistry } from './import.types.js'
 import importWarningsRoutes from './import.warnings.routes.js'
@@ -18,6 +22,14 @@ export interface ImportRoutesOptions {
    * an empty registry leaves the importer behaving exactly as before.
    */
   productParsers?: ProductParserRegistry
+  /**
+   * Deposit and investment purchase matcher registries (feature 72), from the
+   * same composition root. Used only to compute the `needsAttention` block of
+   * the report with the same rules as `GET /api/needs-attention`; empty, no
+   * movement reads as a doubtful deposit or an uncertain purchase there.
+   */
+  depositMaturityMatchers?: DepositMaturityMatcherRegistry
+  investmentPurchaseMatchers?: InvestmentPurchaseMatcherRegistry
 }
 
 /**
@@ -45,6 +57,8 @@ export default async function importRoutes(
   const rootFolderId = fastify.config.driveRootFolderId
   const parsers = options.parsers ?? []
   const productParsers = options.productParsers ?? []
+  const depositMaturityMatchers = options.depositMaturityMatchers ?? []
+  const investmentPurchaseMatchers = options.investmentPurchaseMatchers ?? []
 
   // One import at a time (2026-10-16). Two runs at once are not protected
   // below this line: both could try to create the same account (unique IBAN)
@@ -65,6 +79,8 @@ export default async function importRoutes(
         rootFolderId,
         parsers,
         productParsers,
+        depositMaturityMatchers,
+        investmentPurchaseMatchers,
       })
     } finally {
       importInProgress = false
