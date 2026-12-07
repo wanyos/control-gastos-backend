@@ -25,7 +25,7 @@ cp .env.example .env        # en Windows: copy .env.example .env
 docker compose up -d
 
 # 4. Crear las tablas en la base de datos
-pnpm run prisma:migrate      # aplica las migraciones (crea la BD si no existe)
+pnpm run db:migrate          # aplica las migraciones de prisma/migrations que falten
 
 # 5. Arrancar en modo desarrollo (recarga en caliente)
 pnpm run dev
@@ -44,7 +44,8 @@ El servidor queda escuchando en `http://localhost:3000` (configurable con `PORT`
 | `pnpm run typecheck`       | Comprueba tipos sin emitir archivos, tests incluidos (usa `tsconfig.json`). |
 | `pnpm run lint`            | oxlint sobre el proyecto (`lint:fix` para autocorregir).      |
 | `pnpm run format:check`    | Prettier en modo comprobación (`format` para escribir).       |
-| `pnpm run prisma:migrate`  | Crea y aplica migraciones (`prisma migrate dev`).             |
+| `pnpm run db:migrate`      | Aplica a la base de `DATABASE_URL` las migraciones de `prisma/migrations/` que le falten (`prisma migrate deploy`). Es el que pone la base al día: en un ordenador nuevo y cada vez que una feature trae una migración. No compara el schema con la base ni crea migraciones. |
+| `pnpm run prisma:migrate`  | Solo para **crear** una migración nueva en desarrollo (`prisma migrate dev`); no se usa para aplicar las que ya existen. Genera además una línea falsa sobre la columna `descriptionSearch` que hay que borrar a mano: pasos en [`docs/stack.md`](docs/stack.md) §Base de datos / Persistencia. |
 | `pnpm run prisma:generate` | Regenera el cliente de Prisma.                                |
 | `pnpm run prisma:studio`   | Abre Prisma Studio para explorar los datos.                   |
 | `pnpm run parse-file <banco> <ruta-del-archivo>` | Pasa **un** archivo de tu disco por el parser de ese banco y enseña solo recuentos y forma (cuántos movimientos, qué filas no se leyeron, si trae IBAN y saldo, primera y última fecha). No guarda nada, no toca la base ni Drive y no imprime importes ni conceptos. |

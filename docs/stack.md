@@ -124,8 +124,27 @@
   remapeó a `5434:5432` y `DATABASE_URL` apunta ahí; migraciones aplicadas al
   contenedor y suite verificada contra él (versión servida: 17.9 linux-musl).
   El PostgreSQL nativo conserva una BD `gastos` residual que ya no se usa.
-- **Migraciones:** Prisma Migrate → `pnpm run prisma:migrate` (`prisma migrate dev`).
-  Historial en `prisma/migrations/`.
+- **Migraciones:** Prisma Migrate. Historial en `prisma/migrations/`. Dos comandos
+  distintos (2026-12-07):
+  - **Aplicar las migraciones que ya existen** (a tu base, en un ordenador nuevo, o
+    cuando una feature trae una): `pnpm run db:migrate` (`prisma migrate deploy`).
+    Solo aplica las de `prisma/migrations/` que le falten a la base de
+    `DATABASE_URL`; no compara el schema con la base ni crea nada.
+  - **Crear una migración nueva en desarrollo:** `pnpm run prisma:migrate --create-only --name <nombre>` (`prisma migrate dev`).
+    Sin `--create-only`, además de crearla la aplica en el acto a la base de
+    `DATABASE_URL`.
+  - **La línea falsa de `descriptionSearch`.** Al comparar el schema con las
+    migraciones, `prisma migrate dev` añade siempre a la migración que crea
+    `ALTER TABLE "Movement" ALTER COLUMN "descriptionSearch" DROP DEFAULT;`. Esa
+    columna (F47) es `GENERATED ALWAYS ... STORED`, se creó a mano en
+    `prisma/migrations/20260918140000_movement_description_search/` y el schema la
+    declara como `descriptionSearch String?` porque Prisma 7 no sabe expresarla.
+    PostgreSQL rechaza esa línea. **Bórrala del `migration.sql` generado** (si no
+    queda nada más, borra la carpeta de la migración) y después aplica con
+    `pnpm run db:migrate`. Comprobado el 2026-12-07 con
+    `prisma migrate diff --from-migrations prisma/migrations --to-schema prisma/schema.prisma --script`
+    sobre dos bases desechables: es la única diferencia que sale. Lo que pasó al
+    usar `prisma migrate dev` para aplicar la migración de la F73: `docs/roadmap.md`.
 - **Conexión:** el CLI la lee de `prisma.config.ts` (Prisma 7); en runtime se
   pasa vía el driver adapter en [`src/lib/prisma.ts`](../src/lib/prisma.ts).
 - **Copia de la base de datos (F55, 2026-10-02; ver ADR-034):**

@@ -318,7 +318,7 @@ devuelve el nombre `gastos`.
    `pnpm install`.
 2. `docker compose up -d`. El contenedor crea la base `gastos` **vacía, sin
    tablas**.
-3. **Antes** de `pnpm run prisma:migrate`, restaura:
+3. **Antes** de `pnpm run db:migrate`, restaura:
 
    ```
    pnpm run db:restore control-gastos-2026-03-14-090507.dump gastos
@@ -326,7 +326,7 @@ devuelve el nombre `gastos`.
 
    Como la base no tiene tablas, el comando **no pide confirmación** y no deja
    ninguna base `gastos_before_restore_…`. Si lanzaras antes
-   `pnpm run prisma:migrate`, la base ya tendría tablas y el comando te pediría
+   `pnpm run db:migrate`, la base ya tendría tablas y el comando te pediría
    escribir su nombre, como en los pasos de arriba.
 
 ## Dos notas

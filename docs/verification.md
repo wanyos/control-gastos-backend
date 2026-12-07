@@ -49,7 +49,7 @@ las filas que crean).
 Equivalente manual con curl (para probar a mano contra el servidor en marcha):
 
 ```bash
-# Prerrequisitos: docker compose up -d  &&  pnpm run prisma:migrate
+# Prerrequisitos: docker compose up -d  &&  pnpm run db:migrate
 BASE=http://localhost:3000
 
 # Crear una cuenta -> 201 con el recurso creado
@@ -91,7 +91,7 @@ PostgreSQL y responde:
 
 ```bash
 docker compose up -d          # 1. levanta PostgreSQL (gastos-postgres, :5434)
-pnpm run prisma:migrate        # 2. aplica migraciones sobre la BD 'gastos'
+pnpm run db:migrate            # 2. aplica migraciones sobre la BD 'gastos'
 pnpm run dev                   # 3. arranca el servidor (http://localhost:3000)
 
 # En otra terminal:
