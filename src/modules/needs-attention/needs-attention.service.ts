@@ -8,8 +8,18 @@ import { readInvestmentPurchases } from '../movements/movements.investment-purch
 import { movementListOrder, toListedMovement } from '../movements/movements.service.js'
 import { readOwnership } from '../own-accounts/own-accounts.service.js'
 import { listAmbiguousTransfers } from '../transfers/transfers.service.js'
+import {
+  checkInfo,
+  gapCheckKey,
+  movementCheckKey,
+  readNeedsAttentionChecks,
+  storedCheckKey,
+} from './needs-attention.checks.service.js'
+import type { NeedsAttentionCheckRow } from './needs-attention.checks.service.js'
 import type {
   ImportNeedsAttention,
+  NeedsAttentionCheckInfo,
+  NeedsAttentionChecked,
   NeedsAttentionDeps,
   NeedsAttentionGap,
   NeedsAttentionLists,
@@ -48,19 +58,27 @@ export function countNeedsAttention(lists: NeedsAttentionLists): number {
  *
  * A movement doubtful for two reasons appears in both lists and counts twice:
  * they are two different things to look at.
+ *
+ * Feature 73: it also reads the checks, and at the end splits the three
+ * checkable lists (`uncertainPurchases`, `doubtfulDeposits`, `gaps`) into what
+ * has no check (the list, counted in `total`) and what has one (`checked`). What
+ * is detected does not change. A check whose element is not detected shows up
+ * nowhere. It still writes nothing: the checks are deleted by the import.
  */
 export async function readNeedsAttention(
   prisma: AppPrismaClient,
   deps: NeedsAttentionDeps,
 ): Promise<NeedsAttentionResponse> {
-  const [ownership, deposits, purchases, warnings, transfers, lastImports] = await Promise.all([
-    readOwnership(prisma),
-    readDepositMovements(prisma, deps.matchers),
-    readInvestmentPurchases(prisma, deps.purchaseMatchers),
-    listPendingWarningsOnly(prisma),
-    listAmbiguousTransfers(prisma),
-    getLastImports(prisma, deps.today),
-  ])
+  const [ownership, deposits, purchases, warnings, transfers, lastImports, checks] =
+    await Promise.all([
+      readOwnership(prisma),
+      readDepositMovements(prisma, deps.matchers),
+      readInvestmentPurchases(prisma, deps.purchaseMatchers),
+      listPendingWarningsOnly(prisma),
+      listAmbiguousTransfers(prisma),
+      getLastImports(prisma, deps.today),
+      readNeedsAttentionChecks(prisma),
+    ])
 
   const ownershipIds = new Set(
     [...ownership].filter(([, reading]) => reading.status === 'doubtful').map(([id]) => id),
@@ -107,17 +125,62 @@ export async function readNeedsAttention(
     ),
   ]
 
+  const checksByKey = new Map<string, NeedsAttentionCheckRow>()
+  for (const check of checks) {
+    const key = storedCheckKey(check)
+    if (key !== null) checksByKey.set(key, check)
+  }
+
+  const purchaseSplit = splitChecked(
+    listed.filter((movement) => purchaseIds.has(movement.id)),
+    (movement) => movementCheckKey('uncertainPurchases', movement.id),
+    checksByKey,
+  )
+  const depositSplit = splitChecked(
+    listed.filter((movement) => depositIds.has(movement.id)),
+    (movement) => movementCheckKey('doubtfulDeposits', movement.id),
+    checksByKey,
+  )
+  const gapSplit = splitChecked(gaps, gapCheckKey, checksByKey)
+
   const lists: NeedsAttentionLists = {
     ownershipDoubtful: listed.filter((movement) => ownershipIds.has(movement.id)),
-    uncertainPurchases: listed.filter((movement) => purchaseIds.has(movement.id)),
-    doubtfulDeposits: listed.filter((movement) => depositIds.has(movement.id)),
+    uncertainPurchases: purchaseSplit.pending,
+    doubtfulDeposits: depositSplit.pending,
     balanceMismatches: warnings.balanceMismatches,
     unparsedRows: warnings.unparsedRows,
     ambiguousTransfers: transfers.ambiguous,
-    gaps,
+    gaps: gapSplit.pending,
   }
 
-  return { ...lists, total: countNeedsAttention(lists) }
+  const checked: NeedsAttentionChecked = {
+    uncertainPurchases: purchaseSplit.checked,
+    doubtfulDeposits: depositSplit.checked,
+    gaps: gapSplit.checked,
+    total: purchaseSplit.checked.length + depositSplit.checked.length + gapSplit.checked.length,
+  }
+
+  return { ...lists, total: countNeedsAttention(lists), checked }
+}
+
+/**
+ * Pure. Splits a checkable list into what has no check and what has one (F73
+ * design §5), both in the order of the list, so an element does not change
+ * place when it is checked.
+ */
+function splitChecked<T>(
+  items: T[],
+  keyOf: (item: T) => string,
+  checksByKey: ReadonlyMap<string, NeedsAttentionCheckRow>,
+): { pending: T[]; checked: (T & { check: NeedsAttentionCheckInfo })[] } {
+  const pending: T[] = []
+  const checked: (T & { check: NeedsAttentionCheckInfo })[] = []
+  for (const item of items) {
+    const check = checksByKey.get(keyOf(item))
+    if (check === undefined) pending.push(item)
+    else checked.push({ ...item, check: checkInfo(check) })
+  }
+  return { pending, checked }
 }
 
 /** The seven lists, all empty. */

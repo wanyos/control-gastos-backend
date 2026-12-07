@@ -3800,6 +3800,113 @@
           "comando": "pnpm test"
         }
       ]
+    },
+    {
+      "id": 73,
+      "name": "needs-attention-checked",
+      "title": "Poder dar por mirado lo pendiente que no tiene forma de resolverse",
+      "sdd": true,
+      "intent": {
+        "_procedencia": "BORRADOR del leader (2026-12-06), escrito a petición del humano («sí, hagámosla ahora») a partir del punto 4 de specs/72-review-after-import/decisions.md. Aprobado por el humano sin cambios el 2026-12-06 («sí, me parece bien»), incluido el nombre `needs-attention-checked`. [humano] = lo dijo él o lo cerró en la F71/F72; [leader] = propuesta del leader, a confirmar.",
+        "que_quiero": "Que lo que sale en lo pendiente de mirar (GET /api/needs-attention) y no tiene forma de resolverse desde la aplicación se pueda dar por mirado, elemento a elemento, y deje de salir como pendiente [leader, a partir del punto 4 de la F72]. Hoy son las compras de inversión de MyInvestor sin certeza y los meses sin dato de productos [humano, F72]. La marca se puede quitar, y entonces el elemento vuelve a salir [leader].",
+        "por_que": "Sin esto, lo que no se puede resolver sale siempre en la consulta y en la pantalla del frontend; si siempre hay cosas que no puedo quitar, dejo de mirarla y se pierde lo que buscaba la idea 6: que lo nuevo dudoso se vea después de cada importación [leader]. Lo primordial es que los datos sean fiables [humano].",
+        "como_se_que_esta_bien": [
+          "Cuando doy por mirada una compra de MyInvestor sin certeza, deja de salir en lo pendiente y el total baja en uno [leader].",
+          "Lo mismo con un mes sin dato de un producto [leader].",
+          "Cuando quito la marca, el elemento vuelve a salir como pendiente [leader].",
+          "Después de otra importación, lo que di por mirado sigue sin salir, y en el informe de la importación no cuenta como nuevo [leader].",
+          "Si después de darlo por mirado el elemento cambia o se resuelve por su cuenta (por ejemplo, llega el archivo que faltaba), no queda ninguna marca colgando que dé problemas [leader].",
+          "Los totales de movimientos, Overview y Expenses by category salen igual que antes: dar por mirado no cambia cómo se cuenta nada [leader]."
+        ],
+        "que_no_quiero": [
+          "Que la marca sustituya a las formas de resolver que ya existen (decir si un movimiento es mío, dar un aviso por revisado, enlazar un traspaso): donde ya hay forma de resolver, se resuelve así [leader].",
+          "Que dar por mirado cambie cómo se cuenta ningún movimiento: las compras sin certeza siguen fuera de los totales como cerré en la F71 [humano, F71].",
+          "Que la aplicación marque nada sola [humano, F72].",
+          "Tocar el frontend: el botón va en una sesión suya, después [humano, regla del workspace]."
+        ],
+        "delego_en_agente": [
+          "A qué tipos de los siete se puede aplicar la marca: solo a los que no tienen otra forma de resolverse, o a todos. Que lo proponga y me lo marque.",
+          "Cómo se identifica cada elemento marcado para que la marca no se aplique a otro distinto, sobre todo los meses sin dato, que no son un registro de la base. Que lo mida con la base y me lo enseñe.",
+          "Si la marca lleva una nota mía opcional, como la de dar por revisada una fila ilegible (F54).",
+          "Si la consulta sigue enseñando lo marcado aparte (por ejemplo, contado en otro número) o simplemente lo quita."
+        ]
+      },
+      "acceptance": [
+        "POST /api/needs-attention/checks con list uncertainPurchases o doubtfulDeposits y movementId, o con list gaps, accountId o productId, from y to, de un elemento que la consulta enseña ahora como pendiente, responde 201 con la marca { id, list, movementId, accountId, productId, from, to, note, checkedAt }; note opcional, hasta 500 caracteres. [«se pueda dar por mirado, elemento a elemento»; frases 1 y 2; delego: tipos, identificación, nota]",
+        "Con marca, el elemento deja de salir en su lista de GET /api/needs-attention y no cuenta en total; sale en el bloque checked (uncertainPurchases, doubtfulDeposits, gaps y total) con check { id, note, checkedAt }. Una marca de tramo solo cubre el tramo con la misma cuenta o producto y los mismos from y to. [frases 1 y 2; delego: «si la consulta sigue enseñando lo marcado aparte»]",
+        "DELETE /api/needs-attention/checks/:id responde 204 y el elemento vuelve a su lista y a total; un id sin marca, 404 NOT_FOUND. [«la marca se puede quitar, y entonces el elemento vuelve a salir»; frase 3]",
+        "Marcar una de las otras cuatro listas o un cuerpo mal formado da 400 VALIDATION_ERROR; un elemento que no está pendiente ahora, 404 NOT_FOUND; uno ya marcado, 409 CONFLICT sin tocar la marca. [«que la marca sustituya a las formas de resolver que ya existen» en que_no_quiero]",
+        "En el bloque needsAttention de POST /api/import lo marcado no sale en las listas ni cuenta en newCount ni en pendingTotal, y la marca sigue guardada; al terminar una importación con el bloque calculado sin error, se borran las marcas cuyo elemento ya no se detecta. Una marca sin elemento no sale en ningún sitio ni cuenta. [frases 4 y 5]",
+        "Poner y quitar una marca no cambia los totals de GET /api/movements, los period.totals de GET /api/overview ni GET /api/expenses-by-category. [frase 6; «que dar por mirado cambie cómo se cuenta ningún movimiento»]",
+        "docs/api-contract.md publica las dos rutas, el bloque checked y el cambio del bloque needsAttention; ADR-048 en docs/architecture.md; tabla nueva NeedsAttentionCheck en docs/data-model.md. [regla de contrato del workspace; lección 2]"
+      ],
+      "status": "done",
+      "checks": [
+        {
+          "descripcion": "Cuando doy por mirada una compra de MyInvestor sin certeza, deja de salir en lo pendiente y el total baja en uno [leader].",
+          "comando": "pnpm exec vitest run src/modules/needs-attention/needs-attention.checks.test.ts -t \"checking an uncertain purchase takes it out of the lists and lowers total by one\" | grep -E \"Tests +1 passed\""
+        },
+        {
+          "descripcion": "Lo mismo con un mes sin dato de un producto [leader].",
+          "comando": "pnpm exec vitest run src/modules/needs-attention/needs-attention.checks.test.ts -t \"checking a month without data of a product takes it out of gaps and lowers total by one\" | grep -E \"Tests +1 passed\""
+        },
+        {
+          "descripcion": "Cuando quito la marca, el elemento vuelve a salir como pendiente [leader].",
+          "comando": "pnpm exec vitest run src/modules/needs-attention/needs-attention.checks.test.ts -t \"removing the check puts the element back as pending\" | grep -E \"Tests +1 passed\""
+        },
+        {
+          "descripcion": "Después de otra importación, lo que di por mirado sigue sin salir, y en el informe de la importación no cuenta como nuevo [leader].",
+          "comando": "pnpm exec vitest run src/modules/needs-attention/needs-attention.import.test.ts -t \"a checked element stays out after another import and is not reported as new\" | grep -E \"Tests +1 passed\""
+        },
+        {
+          "descripcion": "Si después de darlo por mirado el elemento cambia o se resuelve por su cuenta (por ejemplo, llega el archivo que faltaba), no queda ninguna marca colgando que dé problemas [leader].",
+          "comando": "pnpm exec vitest run src/modules/needs-attention/needs-attention.import.test.ts -t \"a check whose element is no longer detected after an import is deleted\" | grep -E \"Tests +1 passed\""
+        },
+        {
+          "descripcion": "Si después de darlo por mirado el elemento cambia o se resuelve por su cuenta (por ejemplo, llega el archivo que faltaba), no queda ninguna marca colgando que dé problemas [leader].",
+          "comando": "pnpm exec vitest run src/modules/needs-attention/needs-attention.checks.test.ts -t \"a check whose element stops being detected shows up nowhere and counts in no total\" | grep -E \"Tests +1 passed\""
+        },
+        {
+          "descripcion": "Si después de darlo por mirado el elemento cambia o se resuelve por su cuenta (por ejemplo, llega el archivo que faltaba), no queda ninguna marca colgando que dé problemas [leader].",
+          "comando": "pnpm exec vitest run src/modules/needs-attention/needs-attention.checks.test.ts -t \"a check of a gap does not cover a gap of the same product with other ends\" | grep -E \"Tests +1 passed\""
+        },
+        {
+          "descripcion": "Los totales de movimientos, Overview y Expenses by category salen igual que antes: dar por mirado no cambia cómo se cuenta nada [leader].",
+          "comando": "pnpm exec vitest run src/modules/needs-attention/needs-attention.checks.test.ts -t \"checking and unchecking changes none of the three sums\" | grep -E \"Tests +1 passed\""
+        },
+        {
+          "descripcion": "(añadido) También se puede dar por mirado un movimiento de depósito dudoso.",
+          "comando": "pnpm exec vitest run src/modules/needs-attention/needs-attention.checks.test.ts -t \"checking a doubtful deposit movement takes it out of the lists and lowers total by one\" | grep -E \"Tests +1 passed\""
+        },
+        {
+          "descripcion": "(añadido) Lo que ya tiene su forma de resolverse no se puede marcar, y un cuerpo mal formado da un error claro.",
+          "comando": "pnpm exec vitest run src/modules/needs-attention/needs-attention.checks.test.ts -t \"answers 400 VALIDATION_ERROR for a list that has its own way to be resolved\" | grep -E \"Tests +1 passed\""
+        },
+        {
+          "descripcion": "(añadido) No se puede marcar algo que no está pendiente.",
+          "comando": "pnpm exec vitest run src/modules/needs-attention/needs-attention.checks.test.ts -t \"answers 404 NOT_FOUND when the element is not pending now\" | grep -E \"Tests +1 passed\""
+        },
+        {
+          "descripcion": "(añadido) Marcar dos veces lo mismo da un error y deja la primera marca.",
+          "comando": "pnpm exec vitest run src/modules/needs-attention/needs-attention.checks.test.ts -t \"answers 409 CONFLICT when the element is already checked and keeps the first check\" | grep -E \"Tests +1 passed\""
+        },
+        {
+          "descripcion": "(añadido) Quitar una marca que no existe da un error claro.",
+          "comando": "pnpm exec vitest run src/modules/needs-attention/needs-attention.checks.test.ts -t \"answers 404 NOT_FOUND when removing a check that does not exist\" | grep -E \"Tests +1 passed\""
+        },
+        {
+          "descripcion": "(añadido) La marca lleva una nota opcional, como la de una fila ilegible.",
+          "comando": "pnpm exec vitest run src/modules/needs-attention/needs-attention.checks.test.ts -t \"keeps an optional note and rejects one longer than 500 characters\" | grep -E \"Tests +1 passed\""
+        },
+        {
+          "descripcion": "(añadido) docs/api-contract.md describe lo nuevo, para que el frontend construya contra él.",
+          "comando": "pnpm exec vitest run src/modules/needs-attention/needs-attention.docs.test.ts -t \"api-contract: describes the two routes of the check and the checked block\" | grep -E \"Tests +1 passed\""
+        },
+        {
+          "descripcion": "(añadido) Lo demás sigue igual: la suite entera pasa.",
+          "comando": "pnpm test"
+        }
+      ]
     }
   ]
 }

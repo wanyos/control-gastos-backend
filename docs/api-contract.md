@@ -3231,14 +3231,20 @@ respuesta los **siete tipos de cosas dudosas que la app ya detecta** y que sigue
 sin resolver. **No detecta nada nuevo**: cada lista sale del mismo cálculo que la
 ruta que ya enseña ese tipo, así que esta respuesta y esas rutas nunca dicen cosas
 distintas. **No resuelve nada sola**: cada elemento se resuelve con la ruta que ya
-existe para él (ver abajo). Es de solo lectura: **no escribe nada en la base** y
+existe para él, y los de las tres listas que no tienen otra forma de resolverse se
+pueden dar por mirados con una marca (feature 73, ver abajo). Es de solo lectura:
+**no escribe nada en la base** y
 **no cambia ninguna suma** (ni los `totals` de `GET /api/movements`, ni los
 `period.totals` de `GET /api/overview`, ni lo que cuenta como gasto
 `GET /api/expenses-by-category`).
 
-**Se calcula en cada petición y no se guarda nada.** Lo que no resuelves sigue
-saliendo en cada petición, pasen los días que pasen y aunque entre medias haya
-otras importaciones; lo que resuelves deja de salir en la siguiente.
+**Se calcula en cada petición.** Lo único que se guarda son las marcas de «lo he
+mirado» que pones tú con
+[`POST /api/needs-attention/checks`](#post-apineeds-attentionchecks) (feature 73):
+la consulta las lee y aparta lo marcado en el bloque `checked`. Lo que no resuelves
+ni marcas sigue saliendo en cada petición, pasen los días que pasen y aunque entre
+medias haya otras importaciones; lo que resuelves o marcas deja de salir en la
+siguiente.
 
 **No tiene parámetros**: responde a fecha de hoy en el calendario de Madrid (la
 fecha que usa `gaps`). Un parámetro de querystring desconocido **se descarta antes
@@ -3253,7 +3259,8 @@ del handler** — nunca es un 400 —, igual que en `GET /api/last-imports`.
 | `unparsedRows` | lista de filas | Las filas que el parser no pudo leer con `status: "pending"`, con la forma de `unparsedRows[]` de `GET /api/import/warnings`. **Ninguna** con `status: "reviewed"`. |
 | `ambiguousTransfers` | lista de grupos | Los grupos que devolvería ahora `GET /api/transfers/ambiguous` en `ambiguous`, con la misma forma (`amount` y `movements`). |
 | `gaps` | lista de tramos | Cada tramo `{ from, to }` que devolvería ahora `GET /api/last-imports`, de cuentas y de productos, diciendo de quién es (tabla de abajo). |
-| `total` | int | Cuántos elementos hay sumando las siete listas. Un grupo de `ambiguousTransfers` cuenta **1**, un tramo de `gaps` cuenta **1**. |
+| `total` | int | Cuántos elementos hay sumando las siete listas. Un grupo de `ambiguousTransfers` cuenta **1**, un tramo de `gaps` cuenta **1**. Lo marcado **no** cuenta. |
+| `checked` | objeto | Lo que está detectado y tiene marca de «lo he mirado» (feature 73), aparte de las siete listas. Tabla de abajo. |
 
 **Las tres listas de movimientos.** Cada elemento tiene **exactamente la misma
 forma** que un elemento de `movements[]` de
@@ -3274,6 +3281,38 @@ Cada elemento de `gaps`:
 | `from` | string `YYYY-MM-DD` | Primer día sin datos, tal cual `GET /api/last-imports`. |
 | `to` | string `YYYY-MM-DD` | Último día sin datos, tal cual `GET /api/last-imports`. |
 
+**El bloque `checked`** (feature 73). Las tres listas que se pueden marcar, con
+lo que está detectado **y** tiene marca. Un elemento marcado sale **aquí y no en
+su lista** de pendientes, ni cuenta en `total`.
+
+| Campo | Tipo | Qué es |
+| --- | --- | --- |
+| `uncertainPurchases` | lista de movimientos | Las compras sin certeza marcadas. |
+| `doubtfulDeposits` | lista de movimientos | Los movimientos de depósito dudosos marcados. |
+| `gaps` | lista de tramos | Los tramos sin datos marcados. |
+| `total` | int | Cuántos elementos hay sumando las tres listas de `checked`. |
+
+Cada elemento tiene **la misma forma que en su lista de pendientes** (un
+movimiento como en `movements[]` de `GET /api/movements`, un tramo como en
+`gaps`) **más** `check`:
+
+| Campo de `check` | Tipo | Qué es |
+| --- | --- | --- |
+| `id` | int | El `id` de la marca: el que se usa en [`DELETE /api/needs-attention/checks/:id`](#delete-apineeds-attentionchecksid) para quitarla. |
+| `note` | string o `null` | La nota que pusiste al marcarlo. |
+| `checkedAt` | string ISO | Cuándo se puso la marca. |
+
+Cada lista de `checked` va **en el mismo orden** que su lista de pendientes (tabla
+de abajo): un elemento no cambia de sitio al marcarlo. Una marca cuyo elemento **ya
+no se detecta** (la compra se enlazó como traspaso, llegó la foto del mes que
+faltaba…) **no sale en ningún sitio** ni cuenta en ningún total; la borra la
+siguiente [`POST /api/import`](#post-apiimport).
+
+Una marca de un tramo vale **solo para ese tramo exacto**: la misma cuenta o el
+mismo producto y los mismos `from` y `to`. Si el tramo cambia de extremos (llega la
+foto de un mes de en medio y se parte, o se acorta), lo que queda **vuelve a salir
+como pendiente**.
+
 **Orden de cada lista** (estable):
 
 | Lista | Orden |
@@ -3283,8 +3322,9 @@ Cada elemento de `gaps`:
 | `ambiguousTransfers` | El de `GET /api/transfers/ambiguous`. |
 | `gaps` | Primero los de las cuentas y después los de los productos, en el orden en que `GET /api/last-imports` lista las cuentas y los productos; dentro de cada cuenta o producto, en orden cronológico. |
 
-**Cómo se resuelve hoy cada tipo** (con lo que ya existe; esta ruta no añade
-ninguna forma nueva de resolver):
+**Cómo se resuelve hoy cada tipo** (esta ruta no añade ninguna forma nueva de
+resolver; las tres listas sin otra forma de resolverse se pueden dar por miradas
+con una marca, feature 73):
 
 | Lista | Cómo deja de salir |
 | --- | --- |
@@ -3292,12 +3332,13 @@ ninguna forma nueva de resolver):
 | `balanceMismatches` | Con [`PATCH /api/import/warnings/balance-mismatches/:id`](#patch-apiimportwarningsbalance-mismatchesid) y `status: "reviewed"`. |
 | `unparsedRows` | Con [`PATCH /api/import/warnings/unparsed-rows/:id`](#patch-apiimportwarningsunparsed-rowsid) y `status: "reviewed"`. |
 | `ambiguousTransfers` | Enlazando las dos piernas con [`POST /api/transfers`](#post-apitransfers): en la siguiente petición el grupo habrá cambiado o desaparecido. |
-| `uncertainPurchases` | **No hay ruta para darla por buena** (feature 71): sale mientras la regla de [Compras de inversión de MyInvestor en las sumas](#compras-de-inversión-de-myinvestor-en-las-sumas) la siga leyendo como compra sin certeza. |
-| `doubtfulDeposits` | **No hay ruta para resolverlo**: sale mientras [la regla de los depósitos](#movimientos-de-depósito-en-las-sumas) no le encuentre capital cierto o apertura (por ejemplo, hasta que llegue el archivo de producto del depósito con su `maturityDate` y su `principal`). |
-| `gaps` | **No hay ruta para resolverlo**: sale mientras `GET /api/last-imports` lo siga dando como tramo sin datos. Un tramo que de verdad está vacío sale siempre. |
+| `uncertainPurchases` | Dándola por mirada con [`POST /api/needs-attention/checks`](#post-apineeds-attentionchecks) y `list: "uncertainPurchases"`: pasa a `checked`. Sin marca, sale mientras la regla de [Compras de inversión de MyInvestor en las sumas](#compras-de-inversión-de-myinvestor-en-las-sumas) la siga leyendo como compra sin certeza (feature 71). La marca **no** cambia cómo se cuenta: sigue fuera de las sumas. |
+| `doubtfulDeposits` | Dándolo por mirado con [`POST /api/needs-attention/checks`](#post-apineeds-attentionchecks) y `list: "doubtfulDeposits"`: pasa a `checked`. Sin marca, sale mientras [la regla de los depósitos](#movimientos-de-depósito-en-las-sumas) no le encuentre capital cierto o apertura (por ejemplo, hasta que llegue el archivo de producto del depósito con su `maturityDate` y su `principal`). |
+| `gaps` | Dándolo por mirado con [`POST /api/needs-attention/checks`](#post-apineeds-attentionchecks) y `list: "gaps"`: pasa a `checked`. Sin marca, sale mientras `GET /api/last-imports` lo siga dando como tramo sin datos. |
 
 Ejemplo (inventado): un dudoso de cuenta propia, una compra sin certeza, un
-descuadre y un mes sin foto de un producto.
+descuadre y un mes sin foto de un producto pendientes, y otro mes sin foto del
+mismo producto dado por mirado.
 
 ```json
 {
@@ -3410,12 +3451,33 @@ descuadre y un mes sin foto de un producto.
       "to": "2026-09-30"
     }
   ],
-  "total": 4
+  "total": 4,
+  "checked": {
+    "uncertainPurchases": [],
+    "doubtfulDeposits": [],
+    "gaps": [
+      {
+        "accountId": null,
+        "productId": 7,
+        "bank": "myinvestor",
+        "name": "Fondo X",
+        "from": "2026-06-01",
+        "to": "2026-07-31",
+        "check": {
+          "id": 3,
+          "note": "ese verano no descargué la foto, inventado",
+          "checkedAt": "2026-11-21T19:04:12.000Z"
+        }
+      }
+    ],
+    "total": 1
+  }
 }
 ```
 
 Con nada pendiente de ningún tipo, la respuesta es `200` con `total: 0` y las siete
-listas vacías (no es un error).
+listas vacías (no es un error); `checked` sale siempre, con sus tres listas vacías
+y `total: 0` si no hay nada marcado.
 
 **Errores**
 
@@ -3424,8 +3486,127 @@ que dé 404. Un fallo de la base es un **500 `INTERNAL_SERVER_ERROR`** con el cu
 genérico (a diferencia del bloque `needsAttention` del informe de
 [`POST /api/import`](#post-apiimport), que si falla no rompe la importación).
 
-> Solo existe el `GET`: este endpoint **no escribe nada** (no hay `POST`, ni
-> `PATCH`, ni `DELETE` bajo `/api/needs-attention`).
+> El `GET` **no escribe nada**. Lo único que se escribe bajo
+> `/api/needs-attention` son las marcas, con las dos rutas de abajo
+> ([`POST /api/needs-attention/checks`](#post-apineeds-attentionchecks) y
+> [`DELETE /api/needs-attention/checks/:id`](#delete-apineeds-attentionchecksid));
+> además, [`POST /api/import`](#post-apiimport) borra al terminar las marcas que se
+> han quedado sin elemento. No hay `PATCH`: para cambiar la nota se quita la marca y
+> se pone de nuevo.
+
+---
+
+### `POST /api/needs-attention/checks`
+
+Feature 73 (2026-12-06). Da por mirado **un elemento** de
+[`GET /api/needs-attention`](#get-apineeds-attention) que no tiene otra forma de
+resolverse: guarda una marca de «lo he mirado» y, desde la siguiente petición, el
+elemento sale en `checked` y no en su lista de pendientes, y deja de contar en
+`total`. **No cambia ninguna suma** (ni los `totals` de `GET /api/movements`, ni
+los `period.totals` de `GET /api/overview`, ni lo que cuenta como gasto
+`GET /api/expenses-by-category`) ni cómo se detecta nada: solo aparta el elemento.
+
+Solo se marcan las **tres listas que no tienen otra forma de resolverse**:
+`uncertainPurchases`, `doubtfulDeposits` y `gaps`. Las otras cuatro
+(`ownershipDoubtful`, `balanceMismatches`, `unparsedRows`, `ambiguousTransfers`) se
+resuelven con su ruta de siempre y aquí responden **400**.
+
+**Body**
+
+| Campo | Tipo | Reglas |
+| --- | --- | --- |
+| `list` | `"uncertainPurchases"` \| `"doubtfulDeposits"` \| `"gaps"` | **Obligatorio.** La lista del elemento. |
+| `movementId` | number (entero ≥ 1) | **Obligatorio** con `uncertainPurchases` y `doubtfulDeposits`: el `id` del movimiento. **Prohibido** con `gaps`. |
+| `accountId` | number (entero ≥ 1) | Con `gaps`, **uno y solo uno** de `accountId` / `productId`: de quién es el tramo. **Prohibido** con las otras dos listas. |
+| `productId` | number (entero ≥ 1) | Ídem. |
+| `from` | string `YYYY-MM-DD` | **Obligatorio** con `gaps`: el `from` exacto del tramo. **Prohibido** con las otras dos listas. |
+| `to` | string `YYYY-MM-DD` | **Obligatorio** con `gaps`: el `to` exacto del tramo. **Prohibido** con las otras dos listas. |
+| `note` | string (máx. 500) \| null | **Opcional** en las tres listas, igual que la nota de una fila ilegible (feature 54). Se guarda tal cual. |
+
+> Ningún otro campo puede viajar por aquí: cualquier otra propiedad responde
+> **400 `VALIDATION_ERROR`** y **no guarda nada**; no se ignora en silencio.
+
+**Solo se marca lo que la consulta enseña ahora como pendiente.** Antes de guardar,
+la ruta lee lo mismo que respondería `GET /api/needs-attention` en ese momento: el
+elemento tiene que estar en su lista de pendientes. Si ya está en `checked`, es un
+**409**; si no está en ninguna de las dos, un **404**. Un movimiento se identifica
+por su `id` y la lista (un movimiento que está a la vez en `uncertainPurchases` y en
+`doubtfulDeposits` se marca en cada una por separado); un tramo, por su cuenta o su
+producto y sus **dos extremos exactos**.
+
+**Respuesta 201** — la marca guardada:
+
+| Campo | Tipo | Qué es |
+| --- | --- | --- |
+| `id` | int | El `id` de la marca (el de `check.id` en la consulta). |
+| `list` | string | La lista marcada. |
+| `movementId` | int o `null` | El movimiento; `null` en `gaps`. |
+| `accountId` | int o `null` | La cuenta del tramo; `null` si no es un tramo de cuenta. |
+| `productId` | int o `null` | El producto del tramo; `null` si no es un tramo de producto. |
+| `from` | string `YYYY-MM-DD` o `null` | El primer día del tramo; `null` fuera de `gaps`. |
+| `to` | string `YYYY-MM-DD` o `null` | El último día del tramo; `null` fuera de `gaps`. |
+| `note` | string o `null` | La nota, tal cual se mandó (`null` si no se mandó). |
+| `checkedAt` | string ISO | Cuándo se guardó la marca. |
+
+Ejemplo (inventado): dar por mirada una compra sin certeza.
+
+```json
+{ "list": "uncertainPurchases", "movementId": 207, "note": "aportación al fondo de siempre, inventado" }
+```
+
+```json
+{
+  "id": 4,
+  "list": "uncertainPurchases",
+  "movementId": 207,
+  "accountId": null,
+  "productId": null,
+  "from": null,
+  "to": null,
+  "note": "aportación al fondo de siempre, inventado",
+  "checkedAt": "2026-11-21T19:06:40.000Z"
+}
+```
+
+Y un mes sin foto de un producto: `{ "list": "gaps", "productId": 7, "from":
+"2026-09-01", "to": "2026-09-30" }`.
+
+**Errores**
+
+| Código HTTP | `code` | Cuándo |
+| ----------- | ------------------ | ----------------------------------------------------------------- |
+| 400 | `VALIDATION_ERROR` | Falta `list`, o es una de las cuatro listas con forma propia de resolverse o una que no existe; faltan los campos que identifican el elemento de esa lista o trae alguno prohibido (por ejemplo, `movementId` con `gaps`, o `accountId` y `productId` a la vez); una fecha no es `YYYY-MM-DD`; una `note` de más de 500 caracteres; o cualquier propiedad no admitida. No se guarda nada. |
+| 404 | `NOT_FOUND` | El elemento no está ahora detectado en esa lista: el movimiento no es de esa lista, no existe, o el tramo no existe con esos extremos exactos. No se guarda nada. |
+| 409 | `CONFLICT` | El elemento ya tiene marca en esa lista. La marca que había **no cambia** (ni su nota ni su `checkedAt`). |
+
+Ningún código nuevo: los tres ya están en la tabla de [Errores](#errores).
+
+**Cuándo desaparece una marca sola.** Si su elemento deja de detectarse (la compra
+se enlaza como traspaso, llega el archivo de producto del depósito, llega la foto
+del mes que faltaba), la marca deja de salir en `checked` en ese mismo momento, y la
+borra la siguiente [`POST /api/import`](#post-apiimport) al terminar. Si se borrara
+un movimiento, una cuenta o un producto, sus marcas se irían con él.
+
+---
+
+### `DELETE /api/needs-attention/checks/:id`
+
+Feature 73 (2026-12-06). Quita una marca de «lo he mirado». Si el elemento sigue
+detectado, **vuelve a su lista de pendientes** y a `total` en la siguiente petición
+de [`GET /api/needs-attention`](#get-apineeds-attention). No cambia ninguna suma.
+
+**Params**
+| Campo | Tipo | Reglas |
+| --- | --- | --- |
+| `id` | number (entero ≥ 1) | El `id` de la marca: `check.id` de un elemento de `checked`, o el `id` que respondió el `POST`. |
+
+**Respuesta 204** — sin cuerpo.
+
+**Errores**
+| Código HTTP | `code` | Cuándo |
+| ----------- | ------------------ | ----------------------------------------------------------------- |
+| 400 | `VALIDATION_ERROR` | El `:id` no es un entero ≥ 1. |
+| 404 | `NOT_FOUND` | No hay ninguna marca guardada con ese `id`. |
 
 ---
 
@@ -3990,6 +4171,16 @@ contador ni una posición que se renumere, a diferencia de la de los movimientos
     acorta, cambia y **sale como nuevo**.
   - Una fila ilegible que ya estaba pendiente y vuelve a aparecer al reimportar el
     mismo archivo conserva su `id` y **no** sale como nueva.
+
+  **Lo marcado queda fuera** (feature 73). Las dos lecturas ya apartan lo que tiene
+  marca de «lo he mirado» ([`POST /api/needs-attention/checks`](#post-apineeds-attentionchecks)),
+  así que un elemento marcado **no sale** en las listas de este bloque, **no cuenta**
+  en `newCount` ni en `pendingTotal`, y su marca sigue guardada. El bloque **no
+  lleva** `checked`. Después de la segunda lectura, si no falló, la importación
+  **borra las marcas cuyo elemento ya no se detecta** (por ejemplo, la de un mes sin
+  foto cuando este mismo archivo trae la foto). Si ese borrado falla, la importación
+  y el bloque salen igual y la marca, que ya no se aplica a nada, se borra en la
+  siguiente. Si alguna de las dos lecturas falló, no se borra ninguna marca.
 
   | Campo | Tipo | Qué es |
   | --- | --- | --- |

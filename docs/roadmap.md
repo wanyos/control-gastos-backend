@@ -27,9 +27,9 @@ es el `intent` de una feature.
 
 ## Dónde estás ahora mismo 📍
 
-**Revisado el 2026-12-02, con la F72 cerrada.** Las 72 features de `feature_list.json` están `done` y no hay ninguna `pending`.
+**Revisado el 2026-12-06, con la F73 cerrada.** Las 73 features de `feature_list.json` están `done` y no hay ninguna `pending`.
 
-- **Traer, entender y guardar (E0–E5) ✅.** Los seis bancos se leen y se importan desde Drive; un extracto que falla no deja nada guardado (F66). Desde la F69, la importación guarda el día en que importó cada cuenta y cada producto, y `GET /api/last-imports` dice hasta qué fecha hay datos, cuándo se importó y qué tramos faltan. Desde la F70, un archivo de producto con un nombre nuevo y el banco, el tipo y el día de apertura de un producto ya guardado se rechaza en vez de crear un duplicado. Desde la F72, `GET /api/needs-attention` reúne todo lo pendiente de mirar (los siete tipos de dudoso que la app ya detectaba) y el informe de cada importación trae `needsAttention` con lo que ha pasado a pendiente en ella.
+- **Traer, entender y guardar (E0–E5) ✅.** Los seis bancos se leen y se importan desde Drive; un extracto que falla no deja nada guardado (F66). Desde la F69, la importación guarda el día en que importó cada cuenta y cada producto, y `GET /api/last-imports` dice hasta qué fecha hay datos, cuándo se importó y qué tramos faltan. Desde la F70, un archivo de producto con un nombre nuevo y el banco, el tipo y el día de apertura de un producto ya guardado se rechaza en vez de crear un duplicado. Desde la F72, `GET /api/needs-attention` reúne todo lo pendiente de mirar (los siete tipos de dudoso que la app ya detectaba) y el informe de cada importación trae `needsAttention` con lo que ha pasado a pendiente en ella. Desde la F73, lo pendiente que no tiene otra forma de resolverse (compras de MyInvestor sin certeza, movimientos de depósito dudosos y tramos sin datos) se puede dar por mirado uno a uno con `POST /api/needs-attention/checks`, deja de contar como pendiente y sale aparte en `checked`; la marca se quita con `DELETE /api/needs-attention/checks/:id`.
 - **Enriquecer (E6) 🟡.** Categorías (a mano, por reglas y sugeridas), traspasos y revisión están hechos. Falta enlazar una aportación con su producto (`Movement.productId`); la forma de pago y las notas están sin decidir.
 - **Consultar (E7) ✅.** Movimientos con filtros y totales, resumen del mes, inversiones del mes, patrimonio de hoy, gasto por categoría y, desde la F67, lo que gana o pierde cada inversión (`GET /api/investments/gains`). Desde la F71, una compra de inversión en la cuenta de MyInvestor no cuenta como gasto en esas sumas, sin marcarla a mano. Sigue abierto el cabo 20: el patrimonio a una fecha pasada o como serie.
 - **El frontend (E8)** avanza en su propio proyecto con 40 features `done` (contado el 2026-11-04).
@@ -48,7 +48,7 @@ Leyenda: ✅ hecho · ⏸ esperándote a ti · ⬜ sin empezar · ⚠️ hecho c
 | E2 | **Traer los ficheros** — detectar pendientes y descargarlos | ✅ (deuda saldada por la F12) | F5 |
 | E3 | **Dónde viven los datos** — el modelo y su migración | ✅ | F8, F9 |
 | E4 | **Entender los ficheros** — un parser por banco, con salida común | ✅ **6 de 6 bancos**, **contrato ✅** · inventario ✅ (2026-08-17); Revolut entró con la **F46** (2026-09-15) (Trade Republic entró por `.json` escrito a mano, sin parser de PDF: provisional) | F6, F7, F11, F10, F13, **F18**, **F19**, **F20**, **F46** |
-| E5 | **La importación** — del fichero parseado a la base de datos | ✅; ampliada después con los totales de la pasada (**F45**, 2026-09-11) y con lo que una importación deja sin resolver, que ya no se pierde (**F48**, 2026-09-18), y con el rechazo del segundo archivo de producto de una misma importación que declara el mismo banco, nombre y fecha que otro (**F53**, 2026-10-02), y con poder dar por revisada, con una nota, una fila que el parser no pudo leer (**F54**, 2026-10-02), y con que un extracto que falla no deje nada guardado (**F66**, 2026-11-02), y con el día de la última importación de cada cuenta y producto y la consulta de hasta qué fecha hay datos y qué tramos faltan (**F69**, 2026-11-08, `GET /api/last-imports`), y con el rechazo de un archivo de producto cuyo `name` es nuevo pero tiene el banco, el tipo y el día de apertura de un producto ya guardado (**F70**, 2026-11-10, `SAME_OPENING_PRODUCT`), y con una consulta que reúne todo lo pendiente de mirar y el apartado del informe con lo que ha pasado a pendiente en esa importación (**F72**, 2026-12-02, `GET /api/needs-attention` y `needsAttention`) | **F12**, **F45**, **F48**, **F53**, **F54**, **F66**, **F69**, **F70**, **F72** |
+| E5 | **La importación** — del fichero parseado a la base de datos | ✅; ampliada después con los totales de la pasada (**F45**, 2026-09-11) y con lo que una importación deja sin resolver, que ya no se pierde (**F48**, 2026-09-18), y con el rechazo del segundo archivo de producto de una misma importación que declara el mismo banco, nombre y fecha que otro (**F53**, 2026-10-02), y con poder dar por revisada, con una nota, una fila que el parser no pudo leer (**F54**, 2026-10-02), y con que un extracto que falla no deje nada guardado (**F66**, 2026-11-02), y con el día de la última importación de cada cuenta y producto y la consulta de hasta qué fecha hay datos y qué tramos faltan (**F69**, 2026-11-08, `GET /api/last-imports`), y con el rechazo de un archivo de producto cuyo `name` es nuevo pero tiene el banco, el tipo y el día de apertura de un producto ya guardado (**F70**, 2026-11-10, `SAME_OPENING_PRODUCT`), y con una consulta que reúne todo lo pendiente de mirar y el apartado del informe con lo que ha pasado a pendiente en esa importación (**F72**, 2026-12-02, `GET /api/needs-attention` y `needsAttention`), y con poder dar por mirado, uno a uno, lo pendiente que no tiene otra forma de resolverse (**F73**, 2026-12-06, `POST /api/needs-attention/checks`, `DELETE /api/needs-attention/checks/:id` y el bloque `checked`) | **F12**, **F45**, **F48**, **F53**, **F54**, **F66**, **F69**, **F70**, **F72**, **F73** |
 | E6 | **Enriquecer lo importado** — categoría, traspaso, aportación, confirmación | 🟡 **casi entera**: categorías a mano y confirmación ✅ (**F37**), traspasos ✅ (**F40** + **F41** + marcado manual **F44**), reglas automáticas ✅ (**F43**, 2026-09-06), y confirmar y categorizar **varios movimientos en una sola petición** ✅ (**F47**, 2026-09-18, `PATCH /api/movements`), y aplicar las reglas dice **qué movimientos categorizó** ✅ (**F56**, 2026-10-13, `categorizedMovements`), y crear o cambiar una regla **recoloca lo que quedó en `Otros gastos` / `Otros ingresos`** sin tocar lo puesto a mano ✅ (**F60**, 2026-10-18, `categorySource`), y proponer reglas y decir qué movería una antes de crearla ✅ (**F61**, 2026-10-18, `GET /api/category-rules/suggestions` y `GET /api/category-rules/preview`); queda solo el enlace aportación ↔ producto (`Movement.productId`, sin escritor y sin feature) | **F37**, **F40**, **F41**, **F43**, **F44**, **F47**, **F56**, **F60**, **F61** |
 | E7 | **Consultar** — filtros, saldos, totales, patrimonio | ✅ **entera** (2026-09-11): saldo real ✅ (F31), su comprobación ✅ (F32), filtros y totales ✅ (F36), resumen del dinero ✅ (**F38**, `GET /api/overview`), vista de inversiones ✅ (**F39**, 2026-09-05, `GET /api/investments/overview`); patrimonio neto total ✅ (**F42**, 2026-09-06, `GET /api/net-worth`); y los dos filtros que le faltaban al listado —por **categoría** / «sin categoría» y por **texto del concepto**— ✅ (**F47**, 2026-09-18); y en los totales un depósito solo cuenta por sus intereses ✅ (**F57**, 2026-10-16, commit `f8b2aa0`); y lo que el concepto reconoce como dinero entre cuentas propias del humano no cuenta en las sumas, y lo no claro queda dudoso ✅ (**F62**, 2026-10-20, commit `f905fdb`, tabla `OwnAccount`); y lo gastado por categoría en un mes o un año, fijo y variable, frente al periodo anterior ✅ (**F63**, 2026-10-21, commit `977d01c`, `GET /api/expenses-by-category`), que sustituye a `GET /api/recurring-expenses` (F58, F59), retirada ✅ (**F64**, 2026-10-25, commit `731414c`); y lo que gana o pierde cada inversión desde que se abrió, vivas y cerradas, con el total de las vivas ✅ (**F67**, 2026-11-04, commit `c17e578`, `GET /api/investments/gains`); y una compra de inversión en la cuenta de MyInvestor (un ETF, un ETC, un fondo, también uno que la app no ha visto nunca) no cuenta como gasto en los totales de movimientos, en Overview ni en Expenses by category, sin marcarla a mano ✅ (**F71**, 2026-11-10, campo `investmentPurchase` en `GET /api/movements`). ⚠️ Esta fila siguió diciendo «aún sin feature» cinco días después de cerrarse la F42, hasta el 2026-09-11 | **F31**, **F32**, **F36**, **F38**, **F39**, **F42**, **F47**, **F57**, **F62**, **F63**, **F64**, **F67**, **F71** |
 | E8 | **Ver** — el frontend | 🟡 en marcha en su propio proyecto (40 features `done` a 2026-11-04) | otro proyecto |
@@ -281,10 +281,19 @@ Otro proyecto y **otra sesión** (regla de oro del workspace: backend primero,
 frontend después). A 2026-11-04 tiene 40 features `done`; su estado vive en su
 propio harness.
 
-**Pendiente fuera de este proyecto (2026-12-02, F72):** una sesión del frontend
-puede usar `GET /api/needs-attention` (todo lo pendiente de mirar) y el bloque
-`needsAttention` del informe de `POST /api/import` (lo que ha pasado a pendiente
-en esa importación y cuántos quedan en total); ver
+**Hecho en el frontend (F72 del backend → su F43, 2026-12-05, commit `3e55d39`):**
+usa `GET /api/needs-attention` y el bloque `needsAttention` del informe de
+`POST /api/import`.
+
+**Pendiente fuera de este proyecto (2026-12-06, F73):** una sesión del frontend
+puede poner un botón para dar por mirado un elemento de lo pendiente y otro para
+quitar la marca. `POST /api/needs-attention/checks` marca una compra de
+MyInvestor sin certeza, un movimiento de depósito dudoso o un tramo sin datos (de
+producto o de cuenta), con una nota opcional de hasta 500 caracteres;
+`DELETE /api/needs-attention/checks/:id` la quita. `GET /api/needs-attention`
+trae ahora el bloque `checked` con lo marcado, aparte y con su propio total, que
+no suma al de pendientes; el bloque `needsAttention` del informe de
+`POST /api/import` tampoco cuenta lo marcado. Ver
 [`api-contract.md`](./api-contract.md).
 
 **Pendiente fuera de este proyecto (2026-11-10, F71):** una sesión del frontend
@@ -426,6 +435,15 @@ tiene etapa, es que se va a perder.
 ---
 
 ## Deberes tuyos pendientes (no son código)
+
+- ~~**Aplicar a tu base la migración de la F73 `needs-attention-checked`**~~ ✅ **hecho el
+  2026-12-07** por el humano, con `pnpm run prisma:migrate` (`prisma migrate dev`): la
+  migración de la F73 se aplicó, pero el comando creó y trató de aplicar otra,
+  `20261207185426`, que quitaba algo a la columna calculada `descriptionSearch` (F47) y
+  PostgreSQL la rechazó sin cambiar nada. El leader, con su permiso, la marcó como
+  descartada (`prisma migrate resolve --rolled-back`) y borró su carpeta;
+  `prisma migrate status` dice «Database schema is up to date!». **Para aplicar
+  migraciones a tu base, `pnpm exec prisma migrate deploy`, no `prisma:migrate`.**
 
 - ~~**Aplicar a tu base las dos migraciones de la F69 `last-imports`**~~ ✅ **hecho el
   2026-11-08** por el leader, con su permiso: copia `control-gastos-2026-11-08-171005.dump`

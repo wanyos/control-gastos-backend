@@ -161,6 +161,19 @@ erDiagram
         int id PK
         string name UK
     }
+    MOVEMENT ||--o{ NEEDS_ATTENTION_CHECK : "dado por mirado"
+    ACCOUNT ||--o{ NEEDS_ATTENTION_CHECK : "tramo dado por mirado"
+    NEEDS_ATTENTION_CHECK {
+        int id PK
+        NeedsAttentionCheckList list
+        int movementId FK
+        int accountId FK
+        int productId FK
+        date gapFrom
+        date gapTo
+        string note
+        datetime checkedAt
+    }
 ```
 
 > **Dos relaciones que el diagrama no dibuja como línea** (para no romper el
@@ -181,6 +194,10 @@ erDiagram
 > (F62): la tabla de cuentas propias no tiene clave ajena a `ACCOUNT` ni a
 > `INVESTMENT_PRODUCT`, y ningún movimiento apunta a ella. Se explican en
 > [Las cuentas propias del humano](#las-cuentas-propias-del-humano-f62).
+>
+> **`NEEDS_ATTENTION_CHECK` (F73) cuelga también de `INVESTMENT_PRODUCT`**
+> (`productId`), que está en la Parte 2 y por eso no se dibuja aquí. Se explica en
+> [Lo que el humano da por mirado](#lo-que-el-humano-da-por-mirado-f73).
 
 ### Esquema Prisma (el real; fuente de verdad: `prisma/schema.prisma`)
 
@@ -234,6 +251,14 @@ enum OwnershipDecision {
   not_mine       // de otra persona: la tabla de cuentas propias no lo saca de los totales
 }
 
+// F73: las tres listas de GET /api/needs-attention cuyos elementos se pueden dar
+// por mirados. Las otras cuatro tienen su propia forma de resolverse.
+enum NeedsAttentionCheckList {
+  uncertainPurchases
+  doubtfulDeposits
+  gaps
+}
+
 // ── Modelos ──────────────────────────────────────────────
 model Account {
   id             Int         @id @default(autoincrement())
@@ -258,6 +283,7 @@ model Account {
   lastImportedAt           DateTime?
   movements      Movement[]
   importBalanceMismatches ImportBalanceMismatch[]  // relación inversa (F48); no es una columna
+  needsAttentionChecks    NeedsAttentionCheck[]    // relación inversa (F73): tramos de esta cuenta dados por mirados
   createdAt      DateTime    @default(now())
   updatedAt      DateTime    @updatedAt
 }
@@ -319,6 +345,7 @@ model Movement {
   excludedFromTotals Boolean @default(false) // F49: true = fuera de income/expense de los totales (F57: salvo en un movimiento de depósito, donde no cuenta); el saldo no la mira
   ownershipDecision OwnershipDecision? // F62: NULL = sin decidir, decide la tabla de cuentas propias; solo la escribe PATCH /api/movements/:id
   daySequence Int?      // posición dentro de su bookingDate (1 = el primero del día)
+  needsAttentionChecks NeedsAttentionCheck[] // relación inversa (F73); ninguna suma la lee
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -769,6 +796,64 @@ deshaga lo que el humano revisó:
   (`prisma/migrations/20261002120000_unparsed_row_review/`): las filas que ya
   existieran quedan `pending`, sin nota y sin fecha.
 
+### Lo que el humano da por mirado (F73)
+
+Una tabla que **no cambia ningún movimiento ni ninguna suma**: guarda que el humano
+ha dado por mirado un elemento de `GET /api/needs-attention` que no tiene otra
+forma de resolverse. La creó la feature 73 (ADR-048) y **nace vacía**. Se escribe
+solo desde
+[`src/modules/needs-attention/needs-attention.checks.service.ts`](../src/modules/needs-attention/needs-attention.checks.service.ts):
+`POST /api/needs-attention/checks` crea una fila, `DELETE
+/api/needs-attention/checks/:id` la borra, y al terminar una importación se borran
+las filas cuyo elemento ya no se detecta. La lee solo `readNeedsAttention`
+([`needs-attention.service.ts`](../src/modules/needs-attention/needs-attention.service.ts)),
+que saca de su lista lo que tiene fila y lo enseña aparte, en `checked`.
+
+Cada fila es de uno de tres tipos de elemento, según `list`: un movimiento de
+`uncertainPurchases` o de `doubtfulDeposits` (con `movementId`), o un tramo sin
+datos de `gaps` (con `accountId` **o** `productId`, y sus dos extremos exactos).
+
+```prisma
+model NeedsAttentionCheck {
+  id         Int                     @id @default(autoincrement())
+  list       NeedsAttentionCheckList
+  movement   Movement?               @relation(fields: [movementId], references: [id], onDelete: Cascade)
+  movementId Int?                    // uncertainPurchases y doubtfulDeposits; NULL en gaps
+  account    Account?                @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  accountId  Int?                    // gaps: uno y solo uno de accountId / productId
+  product    InvestmentProduct?      @relation(fields: [productId], references: [id], onDelete: Cascade)
+  productId  Int?
+  gapFrom    DateTime?               @db.Date  // gaps: los dos extremos del tramo, tal
+  gapTo      DateTime?               @db.Date  // como los da GET /api/last-imports
+  note       String?                 // la escribe el humano; máximo 500, validado en la ruta
+  checkedAt  DateTime                @default(now())
+
+  @@unique([list, movementId])
+  @@unique([accountId, gapFrom, gapTo])
+  @@unique([productId, gapFrom, gapTo])
+}
+```
+
+**Claves naturales** (las tres son `@@unique` declarativos, sin SQL crudo):
+
+| Tipo de elemento | Clave | Por qué basta |
+| --- | --- | --- |
+| Movimiento (`uncertainPurchases`, `doubtfulDeposits`) | `@@unique([list, movementId])` | Un movimiento se da por mirado una vez **por lista**: puede estar en las dos a la vez y cada una se mira por separado. La importación nunca borra ni rehace movimientos, así que su `id` es estable. |
+| Tramo de una cuenta | `@@unique([accountId, gapFrom, gapTo])` | La cuenta más los dos extremos exactos. Un tramo de la misma cuenta con otros extremos es otro elemento y sale como pendiente. |
+| Tramo de un producto | `@@unique([productId, gapFrom, gapTo])` | Lo mismo con el producto. |
+
+- **En Postgres un `NULL` no choca con otro `NULL`**: cada clave solo actúa sobre
+  las filas de su tipo (las de movimiento llevan `accountId`, `productId`,
+  `gapFrom` y `gapTo` a `NULL`; las de tramo, `movementId`). Qué campos lleva cada
+  tipo lo valida el servicio, no la base de datos.
+- **`onDelete: Cascade` en las tres claves ajenas:** hoy ningún código borra
+  movimientos, cuentas ni productos; si un día se borra uno, su fila se va con él.
+- **`note` la compara `src/no-real-data.test.ts`** (`comparedColumns` de
+  `src/lib/test-real-data.ts`), como la nota de la F54.
+- **La migración `20261206120000_needs_attention_check` solo añade**: el enum, la
+  tabla vacía, sus tres índices únicos y sus tres claves ajenas. No toca ninguna
+  fila que ya exista.
+
 ### Las cuentas propias del humano (F62)
 
 Tres tablas que **no son movimientos ni cuentas importadas**: lo que el humano
@@ -986,6 +1071,7 @@ model InvestmentProduct {
   valuations       Valuation[]        // serie de fund / etf / managed_portfolio
   savingsSnapshots SavingsSnapshot[]  // serie de savings_account (F26)
   movements        Movement[]
+  needsAttentionChecks NeedsAttentionCheck[]  // relación inversa (F73): tramos de este producto dados por mirados
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

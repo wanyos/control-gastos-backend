@@ -242,6 +242,8 @@ describe('GET /api/needs-attention (F72)', () => {
       [
         'ambiguousTransfers',
         'balanceMismatches',
+        // Feature 73: the block of the checked elements, empty here.
+        'checked',
         'doubtfulDeposits',
         'gaps',
         'ownershipDoubtful',
@@ -530,6 +532,8 @@ describe('GET /api/needs-attention (F72)', () => {
       ambiguousTransfers: [],
       gaps: [],
       total: 0,
+      // Feature 73: nothing is checked.
+      checked: { uncertainPurchases: [], doubtfulDeposits: [], gaps: [], total: 0 },
     })
   })
 

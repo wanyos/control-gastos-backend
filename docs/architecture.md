@@ -3939,7 +3939,9 @@ Errores: cualquier throw de dominio → error-handler central → respuesta HTTP
     siempre: las compras sin certeza (la F71 no las deshace), un movimiento de
     depósito dudoso cuyo archivo de producto no llega nunca y un tramo que de verdad
     está vacío. Una marca de «lo he mirado» sería otra feature (punto 4 de
-    `specs/72-review-after-import/decisions.md`).
+    `specs/72-review-after-import/decisions.md`). **Revisado por ADR-048** (feature
+    73, 2026-12-06): esos tres tipos ya se pueden dar por mirados con una marca por
+    elemento.
   - Un movimiento antiguo que pasa a dudoso por algo que acaba de entrar sale como
     nuevo en el informe, y un grupo de traspasos que crece o un tramo que se acorta
     también: es algo que la importación ha cambiado.
@@ -3951,6 +3953,78 @@ Errores: cualquier throw de dominio → error-handler central → respuesta HTTP
   - Sin migración, sin tabla y sin columna. Contrato en `docs/api-contract.md`
     (§`GET /api/needs-attention` y el campo `needsAttention` de §`POST /api/import`);
     lo comprueba `src/modules/needs-attention/needs-attention.docs.test.ts`.
+
+### ADR-048: Lo que no tiene forma de resolverse se puede dar por mirado con una marca por elemento; la consulta la aplica al leer y la importación borra las que se han quedado sin elemento
+
+- **Fecha:** 2026-12-06
+- **Estado:** aceptada (implementada en la feature #73 `needs-attention-checked`,
+  SDD; hoja aprobada por el humano el 2026-12-06 sin cambios). Se apoya en ADR-047
+  y la revisa en un punto: la consulta ya no deja «para siempre» lo que no tiene
+  forma de resolverse.
+- **Contexto:** con ADR-047, tres de los siete tipos de `GET /api/needs-attention`
+  no tenían forma de resolverse desde la aplicación: las compras de MyInvestor sin
+  certeza (`uncertainPurchases`), los movimientos de depósito dudosos
+  (`doubtfulDeposits`) y los tramos sin datos (`gaps`). Salían en cada petición y
+  en el total para siempre. El humano pidió poder darlos por mirados elemento a
+  elemento, quitar esa marca para que vuelvan a salir, y que ninguna marca se
+  quede colgando cuando el elemento cambie o se resuelva solo. No quiere que la
+  marca sustituya a las formas de resolver que ya existen ni que cambie cómo se
+  cuenta ningún movimiento.
+- **Decisión:**
+  1. **Una tabla nueva, `NeedsAttentionCheck`**, con el enum
+     `NeedsAttentionCheckList` (`uncertainPurchases`, `doubtfulDeposits`, `gaps`):
+     una fila por elemento marcado, con su `note` opcional (hasta 500 caracteres) y
+     `checkedAt`. Un movimiento se identifica por la lista y su `movementId`; un
+     tramo, por `accountId` o `productId` y sus dos extremos exactos (`gapFrom`,
+     `gapTo`). Tres claves únicas impiden dos marcas del mismo elemento; las tres
+     claves ajenas llevan `onDelete: Cascade`. Migración
+     `20261206120000_needs_attention_check`: solo crea; no toca filas.
+  2. **Dos rutas:** `POST /api/needs-attention/checks` (201 con la marca) y
+     `DELETE /api/needs-attention/checks/:id` (204). El `POST` lee antes la
+     consulta: solo marca lo que está ahora en su lista de pendientes (si ya está
+     marcado, 409; si no se detecta, 404). Las otras cuatro listas responden 400.
+     Viven en `src/modules/needs-attention/needs-attention.checks.service.ts`.
+  3. **La consulta reparte al leer.** `readNeedsAttention` detecta igual que antes,
+     lee también las marcas y reparte cada una de las tres listas: lo que no tiene
+     marca sigue en su lista y en `total`; lo que la tiene va al bloque `checked`
+     (las tres listas más su `total`, cada elemento con `check`). Una marca que no
+     casa con ningún elemento detectado no sale en ningún sitio. La consulta **sigue
+     sin escribir nada**.
+  4. **La importación borra las marcas sin elemento.** Sus dos lecturas ya apartan lo
+     marcado, así que `newCount` y `pendingTotal` lo dejan fuera solos. Después de la
+     segunda lectura, si no falló, `reportNeedsAttention` (`import.service.ts`) llama
+     a `deleteStaleNeedsAttentionChecks` con los `id` de las marcas que casaron y el
+     instante de antes de esa lectura, para no borrar una marca creada mientras se
+     leía. Si el borrado falla, se traga: la importación y su informe salen igual, y
+     la marca, sin efecto, se borra en la siguiente.
+  5. **Ninguna suma cambia:** la marca solo la lee `readNeedsAttention`.
+     `computeTotals`, `isCountedExpense` y las tres sumas no se tocan.
+- **Alternativas descartadas:**
+  - **Marcar los tramos mes a mes:** si llega la foto de un mes de en medio, el resto
+    seguiría marcado. Medido el 2026-12-06: un tramo de producto solo existe entre la
+    primera y la última foto, así que no crece; solo encoge o se parte cuando llega
+    una foto, que es cuando conviene volver a mirarlo. Mes a mes obliga a partir y
+    juntar marcas.
+  - **Una columna en `Movement`:** un movimiento puede estar en dos listas a la vez y
+    cada una se mira por separado, y los tramos necesitarían tabla igual.
+  - **Marcas que nunca se borran:** un movimiento que deja de ser dudoso y más tarde
+    vuelve a serlo por otro motivo saldría ya marcado sin que el humano lo viera.
+  - **Borrar las marcas sin elemento al leer la consulta:** la consulta no escribe
+    (ADR-047).
+  - **Permitir la marca en los siete tipos:** sustituiría las formas de resolver que
+    ya existen, que el humano no quiere.
+- **Consecuencias:**
+  - Primera escritura del módulo `needs-attention`: una tabla y una migración, que el
+    humano aplica a su base.
+  - Un tramo que cambia de extremos vuelve a salir como pendiente, y en el informe
+    sale como nuevo, coherente con ADR-047.
+  - Para cambiar la nota se quita la marca y se pone de nuevo: no hay `PATCH`.
+  - `NeedsAttentionCheck.note` la vigila `src/no-real-data.test.ts`
+    (`comparedColumns` de `src/lib/test-real-data.ts`).
+  - Contrato en `docs/api-contract.md` (§`GET /api/needs-attention`,
+    §`POST /api/needs-attention/checks`, §`DELETE /api/needs-attention/checks/:id` y
+    el campo `needsAttention` de §`POST /api/import`); lo comprueba
+    `src/modules/needs-attention/needs-attention.docs.test.ts`.
 
 ## Qué NO hacer
 

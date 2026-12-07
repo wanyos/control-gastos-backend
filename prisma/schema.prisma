@@ -100,6 +100,14 @@ enum OwnershipDecision {
   not_mine // someone else's: the own accounts table never takes it out
 }
 
+/// Feature 73: the three lists of GET /api/needs-attention whose elements can
+/// be checked. The other four have their own way to be resolved.
+enum NeedsAttentionCheckList {
+  uncertainPurchases
+  doubtfulDeposits
+  gaps
+}
+
 // ── Models ────────────────────────────────────────────────
 model Account {
   id                       Int                     @id @default(autoincrement())
@@ -121,6 +129,8 @@ model Account {
   lastImportedAt           DateTime?
   movements                Movement[]
   importBalanceMismatches  ImportBalanceMismatch[]
+  /// Feature 73: the checks of a gap of this account.
+  needsAttentionChecks     NeedsAttentionCheck[]
   createdAt                DateTime                @default(now())
   updatedAt                DateTime                @updatedAt
 }
@@ -228,6 +238,10 @@ model Movement {
   /// importer, no transfer detection and not the recognition itself.
   ownershipDecision OwnershipDecision?
 
+  /// Feature 73: the checks of this movement in uncertainPurchases or
+  /// doubtfulDeposits. No sum reads them.
+  needsAttentionChecks NeedsAttentionCheck[]
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
   // Dedup of imported movements: PARTIAL unique index created with raw SQL in
@@ -269,9 +283,11 @@ model InvestmentProduct {
   /// rename moves that one.
   lastImportedAt DateTime?
 
-  valuations       Valuation[]
-  savingsSnapshots SavingsSnapshot[]
-  movements        Movement[]
+  valuations           Valuation[]
+  savingsSnapshots     SavingsSnapshot[]
+  movements            Movement[]
+  /// Feature 73: the checks of a gap of this product.
+  needsAttentionChecks NeedsAttentionCheck[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -430,4 +446,34 @@ model OwnAccountText {
 model AccountHolderName {
   id   Int    @id @default(autoincrement())
   name String @unique
+}
+
+/// Feature 73: the human has looked at an element of GET /api/needs-attention
+/// that has no other way to be resolved, and does not want to see it as pending.
+/// Read only by readNeedsAttention; no sum reads it. Written only by
+/// POST /api/needs-attention/checks; deleted by DELETE /api/needs-attention/checks/:id
+/// and, when its element is no longer detected, at the end of an import.
+model NeedsAttentionCheck {
+  id         Int                     @id @default(autoincrement())
+  list       NeedsAttentionCheckList
+  /// Set for uncertainPurchases and doubtfulDeposits; null for gaps.
+  movement   Movement?               @relation(fields: [movementId], references: [id], onDelete: Cascade)
+  movementId Int?
+  /// For gaps exactly one of accountId / productId is set; both null otherwise.
+  account    Account?                @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  accountId  Int?
+  product    InvestmentProduct?      @relation(fields: [productId], references: [id], onDelete: Cascade)
+  productId  Int?
+  /// The two ends of the gap, exactly as GET /api/last-imports gives them.
+  gapFrom    DateTime?               @db.Date
+  gapTo      DateTime?               @db.Date
+  /// Written by the human: compared by src/no-real-data.test.ts.
+  note       String?
+  checkedAt  DateTime                @default(now())
+
+  // Natural keys, one per kind of element. A NULL never collides with another
+  // NULL in Postgres, so each one only acts on the rows of its kind.
+  @@unique([list, movementId])
+  @@unique([accountId, gapFrom, gapTo])
+  @@unique([productId, gapFrom, gapTo])
 }

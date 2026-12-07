@@ -49,6 +49,7 @@ import type {
   InvestmentPurchaseMatcherRegistry,
   RecencyPoint,
 } from '../movements/movements.types.js'
+import { deleteStaleNeedsAttentionChecks } from '../needs-attention/needs-attention.checks.service.js'
 import {
   failedImportNeedsAttention,
   importNeedsAttention,
@@ -520,6 +521,10 @@ async function readNeedsAttentionSafely(
  * The `needsAttention` block (feature 72): what is pending now and was not
  * before the file loop. If the read before or the one now failed, the block
  * carries the error and nothing else (R14); the import itself already stands.
+ *
+ * Feature 73: both reads already leave the checked elements out. After a good
+ * second read, the checks whose element is no longer detected are deleted
+ * (R12); a failure there is swallowed and the block comes out the same.
  */
 async function reportNeedsAttention(
   prisma: AppPrismaClient,
@@ -527,9 +532,33 @@ async function reportNeedsAttention(
   before: NeedsAttentionRead,
 ): Promise<ImportNeedsAttention> {
   if ('error' in before) return failedImportNeedsAttention(before.error)
+  const readStartedAt = new Date()
   const after = await readNeedsAttentionSafely(prisma, deps)
   if ('error' in after) return failedImportNeedsAttention(after.error)
+  await deleteStaleChecksSafely(prisma, after, readStartedAt)
   return importNeedsAttention(before, after)
+}
+
+/** The ids of every check `after` matched to a detected element. */
+function matchedCheckIds(after: NeedsAttentionResponse): number[] {
+  const { uncertainPurchases, doubtfulDeposits, gaps } = after.checked
+  return [...uncertainPurchases, ...doubtfulDeposits, ...gaps].map((element) => element.check.id)
+}
+
+/**
+ * Deletes the checks left without element (feature 73, R12). Never throws: a
+ * check that survives a failure has no effect until the next import.
+ */
+async function deleteStaleChecksSafely(
+  prisma: AppPrismaClient,
+  after: NeedsAttentionResponse,
+  readStartedAt: Date,
+): Promise<void> {
+  try {
+    await deleteStaleNeedsAttentionChecks(prisma, matchedCheckIds(after), readStartedAt)
+  } catch {
+    // Swallowed on purpose (design §5): the import and its report stand.
+  }
 }
 
 /** The two fields the closing step adds to the import report. */

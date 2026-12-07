@@ -56,6 +56,8 @@ export const comparedColumns: Array<{ table: string; column: string; kind: Colum
   { table: 'OwnAccount', column: 'accountNumber', kind: 'text' },
   { table: 'OwnAccountText', column: 'text', kind: 'text' },
   { table: 'AccountHolderName', column: 'name', kind: 'text' },
+  // Feature 73: the human writes it, like the note of F54.
+  { table: 'NeedsAttentionCheck', column: 'note', kind: 'text' },
   { table: 'ImportUnparsedRow', column: 'reason', kind: 'ownMessage' },
   { table: 'Account', column: 'iban', kind: 'iban' },
 ]
