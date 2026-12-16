@@ -171,6 +171,7 @@ gastos-backend/
 │   │   ├── ingestion/       #   Lectura de archivos de banco desde Drive (no mueve)
 │   │   ├── import/          #   Importador: Drive -> parser -> base de datos
 │   │   ├── bankinter/       #   Parser del extracto .xlsx de Bankinter
+│   │   ├── bbva/            #   Parser del extracto .xlsx de BBVA
 │   │   ├── myinvestor/      #   Parsers de MyInvestor: extracto .csv y .json de producto
 │   │   ├── n26/             #   Parser del extracto .csv de N26
 │   │   ├── openbank/        #   Parser del extracto .xls de Openbank (por dentro, HTML)

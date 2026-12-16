@@ -106,9 +106,11 @@ Tres reglas que no se negocian:
 
 Ejemplos vivos que se pueden copiar tal cual: `src/modules/bankinter/` (`.xlsx`,
 ADR-010), `src/modules/myinvestor/` (`.csv` con `;`, ADR-014) y
-`src/modules/n26/` (`.csv` con `,` **y comillas**, feature 18). El último que se
-dio de alta así es `src/modules/revolut/` (`.csv` con `,`, **saldo en cada línea**
-y un estado por fila, feature 46). «Copiar» quiere
+`src/modules/n26/` (`.csv` con `,` **y comillas**, feature 18), y
+`src/modules/revolut/` (`.csv` con `,`, **saldo en cada línea** y un estado por
+fila, feature 46). El último que se dio de alta así es `src/modules/bbva/` (`.xlsx`
+leído con exceljs como el de Bankinter, cabecera buscada por nombre con una columna
+`Divisa` repetida, **sin IBAN** en el archivo, feature 75). «Copiar» quiere
 decir **copiar el patrón**, nunca importar: los módulos no comparten una
 sola línea de lectura de formato, y hay guardián en
 [`src/architecture.test.ts`](../src/architecture.test.ts) que lo comprueba.
@@ -220,6 +222,12 @@ importa y **no se mueve**: se corrige el fichero y se reintenta.
   escribirla con la coma del fichero, el parser de N26 también la entiende, pero
   la forma buena es esta.)
 
+- **BBVA tampoco lo trae, y no se escribe nada** (feature 75): el `.xlsx` se sube
+  tal cual lo descarga el banco y no lleva ninguna línea `iban;`. Sus movimientos
+  van a **la única cuenta de BBVA** que ya tienes dada de alta. Si un día hay dos
+  cuentas de BBVA, cada archivo falla con `MISSING_ACCOUNT_DATA` sin importar nada:
+  ese día habrá que decidir cómo dice el archivo de cuál es.
+
 - **Revolut tampoco lo trae** (feature 46). Se escribe a mano igual, **con `;`**
   aunque el fichero separe por comas, y **solo esa línea**: el saldo no se
   escribe, porque el archivo ya lo trae en cada línea (ver la sección del saldo,
@@ -319,6 +327,9 @@ Fecha de operación;Fecha de valor;Concepto;Importe;Divisa
   **tras cada movimiento** en su columna `Saldo`, y de ahí se guarda y se ancla la
   cuenta con la línea más reciente. Si se escribe una línea `saldo;` en ese
   archivo, **no se lee**.
+
+- **En BBVA tampoco** (feature 75): el `.xlsx` trae el saldo tras cada movimiento
+  en su columna `Disponible`, y de ahí se guarda. No se escribe nada en el archivo.
 
 Este saldo es **el de la cuenta**, no el saldo tras cada movimiento (`balance`),
 que MyInvestor no reporta y sigue vacío en todas las líneas. Son dos datos

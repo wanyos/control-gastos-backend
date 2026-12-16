@@ -172,6 +172,14 @@ describe('architecture invariants', () => {
       'modules/revolut/revolut.statement.parser.test.ts',
       'modules/revolut/revolut.registry.test.ts',
       'modules/revolut/revolut.import.test.ts',
+      // Seventh bank with its own parser module (feature 75): a `.xlsx`, read with
+      // exceljs like Bankinter's, but with its own reading code in its folder.
+      'modules/bbva/bbva.statement.parser.ts',
+      'modules/bbva/bbva.types.ts',
+      'modules/bbva/bbva.fixture.ts',
+      'modules/bbva/bbva.statement.parser.test.ts',
+      'modules/bbva/bbva.registry.test.ts',
+      'modules/bbva/bbva.import.test.ts',
       // Fifth bank with its own module (feature 20, ADR-024), and the first one
       // that enters WITHOUT a parser of what the bank emits: its statement is a
       // `.pdf` that is never opened, and the entry is a `.json` the human writes.
@@ -439,6 +447,14 @@ describe('architecture invariants', () => {
     }
   })
 
+  it('keeps the bbva parser module free of data access (no "prisma" reference)', () => {
+    const files = ['modules/bbva/bbva.statement.parser.ts', 'modules/bbva/bbva.types.ts']
+
+    for (const file of files) {
+      expect(readFileSync(join(srcDir, file), 'utf8').toLowerCase()).not.toContain('prisma')
+    }
+  })
+
   it('keeps the trade-republic parser module free of data access (no "prisma" reference)', () => {
     // This bank does not touch the database AT ALL (R5, decision of the human:
     // «no quiero que esto toque la base de datos»), same as the MyInvestor
@@ -484,6 +500,7 @@ describe('architecture invariants', () => {
     }
     for (const bank of [
       'bankinter',
+      'bbva',
       'myinvestor',
       'n26',
       'openbank',
@@ -495,7 +512,15 @@ describe('architecture invariants', () => {
   })
 
   it('shares no parsing code between bank modules (one parser per bank)', () => {
-    const bankModules = ['bankinter', 'myinvestor', 'n26', 'openbank', 'revolut', 'trade-republic']
+    const bankModules = [
+      'bankinter',
+      'bbva',
+      'myinvestor',
+      'n26',
+      'openbank',
+      'revolut',
+      'trade-republic',
+    ]
     // What a bank module may import: vendor/node, its own files, the shared
     // error classes, `lib/` (the output contract) and the single sign helper of
     // `modules/movements/`, which is NOT a bank module.
@@ -577,6 +602,9 @@ describe('architecture invariants', () => {
     expect(existsSync(join(srcDir, 'modules', normalizeBankName('Openbank')))).toBe(true)
     expect(normalizeBankName('Revolut')).toBe('revolut')
     expect(existsSync(join(srcDir, 'modules', normalizeBankName('Revolut')))).toBe(true)
+    // The Drive folder of this one is written in capitals too (`BBVA`).
+    expect(normalizeBankName('BBVA')).toBe('bbva')
+    expect(existsSync(join(srcDir, 'modules', normalizeBankName('BBVA')))).toBe(true)
   })
 
   it('declares the parsed movement contract in ONE module only (feature 11)', () => {

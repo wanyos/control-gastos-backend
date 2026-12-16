@@ -3,6 +3,7 @@ import Fastify, { type FastifyInstance } from 'fastify'
 import { loadConfig, type AppConfig } from './config/env.js'
 import accountsRoutes from './modules/accounts/accounts.routes.js'
 import { parseBankinterXlsx } from './modules/bankinter/bankinter.parser.js'
+import { parseBbvaStatement } from './modules/bbva/bbva.statement.parser.js'
 import categoriesRoutes from './modules/categories/categories.routes.js'
 import categoryRulesRoutes from './modules/category-rules/category-rules.routes.js'
 import expensesByCategoryRoutes from './modules/expenses-by-category/expenses-by-category.routes.js'
@@ -54,6 +55,7 @@ import prismaPlugin from './plugins/prisma.js'
  */
 export const bankParsers: BankParserRegistry = [
   { bank: 'bankinter', extensions: ['.xlsx'], parse: parseBankinterXlsx },
+  { bank: 'bbva', extensions: ['.xlsx'], parse: parseBbvaStatement },
   { bank: 'myinvestor', extensions: ['.csv'], parse: parseMyinvestorStatement },
   { bank: 'n26', extensions: ['.csv'], parse: parseN26Statement },
   { bank: 'openbank', extensions: ['.xls'], parse: parseOpenbankStatement },

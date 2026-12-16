@@ -3998,6 +3998,106 @@
           "comando": "pnpm exec vitest run src/modules/movements/movements.similar.docs.test.ts -t \"api-contract: describes GET /api/movements/:id/similar and how to use it with PATCH /api/movements\" | grep -E \"Tests +1 passed\""
         }
       ]
+    },
+    {
+      "id": 75,
+      "name": "bbva-statement",
+      "title": "Leer el extracto .xlsx de BBVA e importarlo a la base de datos",
+      "intent": {
+        "_procedencia": "BORRADOR del leader (2026-12-16) a partir de lo que pidió el humano ese día. Aprobado por el humano sin cambios el 2026-12-16 («el flujo de la feature me parece bien»), con confirmación expresa de unir las dos columnas del concepto. [humano] = lo dijo él; [propuesto, confirmado] = propuesta del leader que aprobó al aprobar el borrador.",
+        "que_quiero": "Descargo el Excel de movimientos de la web de BBVA, lo subo tal cual a Drive, a bbva/2026/, y la aplicación lo lee e importa como los de los demás bancos [humano]. No escribo nada a mano en el archivo, ni el IBAN ni el saldo [propuesto, confirmado].",
+        "por_que": "BBVA es un banco nuevo de este mes [humano]. Sin esto, la importación se salta sus archivos y falta en el cierre de diciembre [propuesto, confirmado].",
+        "como_se_que_esta_bien": [
+          "Al importar el Excel, sus movimientos entran en mi cuenta de BBVA, que ya existe, con su fecha, su concepto y su importe [propuesto, confirmado].",
+          "El concepto junta las columnas Concepto y Movimiento, separadas por un espacio; si una está vacía, queda solo la otra [propuesto, confirmado por el humano expresamente].",
+          "La fecha contable es la de Fecha y la fecha valor la de F.Valor, aunque en el archivo F.Valor vaya antes [propuesto, confirmado].",
+          "Un gasto sale como gasto y un ingreso como ingreso, sin tocar el signo [propuesto, confirmado].",
+          "Se guarda el saldo que trae cada línea (Disponible) [propuesto, confirmado].",
+          "Si importo dos veces el mismo archivo, no se duplica nada [propuesto, confirmado].",
+          "Una fila que no se entiende sale en el informe con su número y el motivo, y las demás entran [propuesto, confirmado].",
+          "Un Excel que no es el de BBVA se rechaza entero con un mensaje claro [propuesto, confirmado].",
+          "Mi archivo de muestra da 7 movimientos y 0 filas sin leer con pnpm run parse-file, que no guarda nada ni enseña importes o conceptos [propuesto, confirmado]."
+        ],
+        "que_no_quiero": [
+          "Guardar Observaciones: en la muestra repite lo de Movimiento [propuesto, confirmado].",
+          "Poder escribir una línea de IBAN en el Excel. Solo haría falta con una segunda cuenta de BBVA: entonces el archivo sin IBAN fallaría con un aviso, sin importar nada [propuesto, confirmado].",
+          "Cambiar cómo se leen los otros bancos, la base de datos o las rutas de la API [propuesto, confirmado].",
+          "Copiar datos reales míos al repositorio [propuesto, confirmado].",
+          "Incluir Criptan ni el nombre «BBVA» en pantalla, que va en una sesión del frontend [propuesto, confirmado]."
+        ],
+        "delego_en_agente": [
+          "Cómo se localiza la cabecera, con Divisa repetida y las líneas e imagen de encima.",
+          "Qué pasa si un archivo empieza a mitad de un día: podría duplicar los movimientos de ese día al importar otro archivo que lo traiga entero."
+        ]
+      },
+      "acceptance": [
+        "Módulo propio en src/modules/bbva/ que lee el .xlsx con exceljs y no importa nada de la lectura de otro banco (deriva de: «cambiar cómo se leen los otros bancos» en que_no_quiero, y de docs/conventions.md §Parsers de banco)",
+        "description = Concepto + un espacio + Movimiento, cada uno sin espacios al principio ni al final; si una está vacía queda solo la otra, sin espacio sobrante (deriva de la frase 2). DECISIÓN DEL LEADER: si las dos están vacías, el movimiento entra con description vacía, como en Bankinter, para no perderlo",
+        "bookingDate sale de Fecha y valueDate de F.Valor, texto dd/mm/aaaa a AAAA-MM-DD, comprobando que el día existe (deriva de la frase 3)",
+        "amount es el número con signo de Importe y el tipo se decide con deriveMovementTypeFromAmount (deriva de la frase 4)",
+        "balance sale de Disponible y accountBalance es null; currency sale de la primera columna Divisa, la que sigue a Importe (deriva de la frase 5 y de delego nº 1)",
+        "El archivo va del más reciente al más antiguo: assignDaySequence con newest-first (comprobado en la muestra en la sesión anterior, a repetir con la prueba real)",
+        "DECISIÓN DEL LEADER (delego nº 1): la cabecera se busca por los nombres de las columnas, no por su posición, y tienen que estar las siete que se leen (F.Valor, Fecha, Concepto, Movimiento, Importe, Divisa, Disponible). Si falta alguna se rechaza el archivo entero: sin Movimiento, por ejemplo, el concepto saldría distinto y los movimientos se duplicarían al reimportar",
+        "Un archivo que no es un .xlsx, o no tiene esa cabecera, se rechaza con ValidationError y un mensaje que nombra BBVA y lo que falta (deriva de la frase 8)",
+        "Una fila con fecha, importe o saldo que no se entiende va a unparsedRows con su número de fila de la hoja y el motivo; las demás entran; las filas vacías se saltan (deriva de la frase 7). DECISIÓN DEL LEADER: importe y saldo solo se aceptan como número y las fechas solo como texto dd/mm/aaaa, que es lo que exporta el banco; otra cosa no se adivina",
+        "accountIban es siempre null: no se lee ninguna línea de IBAN. La cuenta se resuelve por el camino que ya existe (la única de ese banco); con ninguna o con varias, MISSING_ACCOUNT_DATA sin importar nada (deriva de que_no_quiero nº 2)",
+        "Observaciones no se lee (deriva de que_no_quiero nº 1)",
+        "Importar dos veces el mismo archivo no añade movimientos (deriva de la frase 6)",
+        "DECISIÓN DEL LEADER (delego nº 2): no se añade código. El implementer comprueba si el caso duplica de verdad y, si es así, docs/archivos-por-banco.md dice que el archivo tiene que empezar en un día completo",
+        "bbva está en bankParsers de src/app.ts con .xlsx y en las listas de bancos de src/architecture.test.ts; sin migración ni rutas nuevas",
+        "docs/archivos-por-banco.md, docs/dar-de-alta-un-banco.md, docs/api-contract.md (qué bancos lee el importador y de dónde sale cada campo) y docs/roadmap.md actualizados",
+        "Los fixtures son sintéticos y se generan en memoria; ningún archivo del repositorio lleva contenido de la muestra real",
+        "pnpm run parse-file bbva con la muestra real da 7 movimientos y 0 filas sin leer (frase 9; no es un check porque el archivo está fuera del repositorio)",
+        "./init.sh en verde"
+      ],
+      "checks": [
+        {
+          "descripcion": "Al importar el Excel, sus movimientos entran en mi cuenta de BBVA, que ya existe, con su fecha, su concepto y su importe [propuesto, confirmado].",
+          "comando": "pnpm exec vitest run src/modules/bbva/bbva.import.test.ts -t \"imports the movements into the single bbva account with their dates, description and amount\" | grep -E \"Tests +1 passed\""
+        },
+        {
+          "descripcion": "El concepto junta las columnas Concepto y Movimiento, separadas por un espacio; si una está vacía, queda solo la otra [propuesto, confirmado por el humano expresamente].",
+          "comando": "pnpm exec vitest run src/modules/bbva/bbva.statement.parser.test.ts -t \"joins Concepto and Movimiento with a single space\" | grep -E \"Tests +1 passed\""
+        },
+        {
+          "descripcion": "El concepto junta las columnas Concepto y Movimiento, separadas por un espacio; si una está vacía, queda solo la otra [propuesto, confirmado por el humano expresamente].",
+          "comando": "pnpm exec vitest run src/modules/bbva/bbva.statement.parser.test.ts -t \"keeps only the other column when Concepto or Movimiento is empty\" | grep -E \"Tests +1 passed\""
+        },
+        {
+          "descripcion": "La fecha contable es la de Fecha y la fecha valor la de F.Valor, aunque en el archivo F.Valor vaya antes [propuesto, confirmado].",
+          "comando": "pnpm exec vitest run src/modules/bbva/bbva.statement.parser.test.ts -t \"takes bookingDate from Fecha and valueDate from F.Valor\" | grep -E \"Tests +1 passed\""
+        },
+        {
+          "descripcion": "Un gasto sale como gasto y un ingreso como ingreso, sin tocar el signo [propuesto, confirmado].",
+          "comando": "pnpm exec vitest run src/modules/bbva/bbva.statement.parser.test.ts -t \"derives expense and income from the sign of Importe\" | grep -E \"Tests +1 passed\""
+        },
+        {
+          "descripcion": "Se guarda el saldo que trae cada línea (Disponible) [propuesto, confirmado].",
+          "comando": "pnpm exec vitest run src/modules/bbva/bbva.import.test.ts -t \"stores the Disponible of each line as its balance\" | grep -E \"Tests +1 passed\""
+        },
+        {
+          "descripcion": "Si importo dos veces el mismo archivo, no se duplica nada [propuesto, confirmado].",
+          "comando": "pnpm exec vitest run src/modules/bbva/bbva.import.test.ts -t \"importing the same file twice adds no movement\" | grep -E \"Tests +1 passed\""
+        },
+        {
+          "descripcion": "Una fila que no se entiende sale en el informe con su número y el motivo, y las demás entran [propuesto, confirmado].",
+          "comando": "pnpm exec vitest run src/modules/bbva/bbva.statement.parser.test.ts -t \"reports an unreadable row with its sheet row number and reason and keeps the others\" | grep -E \"Tests +1 passed\""
+        },
+        {
+          "descripcion": "Un Excel que no es el de BBVA se rechaza entero con un mensaje claro [propuesto, confirmado].",
+          "comando": "pnpm exec vitest run src/modules/bbva/bbva.statement.parser.test.ts -t \"rejects an xlsx without the BBVA header\" | grep -E \"Tests +1 passed\""
+        },
+        {
+          "descripcion": "(añadido) Si falta una de las columnas que se leen, el archivo se rechaza entero.",
+          "comando": "pnpm exec vitest run src/modules/bbva/bbva.statement.parser.test.ts -t \"rejects the file when any of the seven columns it reads is missing\" | grep -E \"Tests +1 passed\""
+        },
+        {
+          "descripcion": "(añadido) Con dos cuentas de BBVA, el archivo falla con un aviso y no importa nada.",
+          "comando": "pnpm exec vitest run src/modules/bbva/bbva.import.test.ts -t \"fails with MISSING_ACCOUNT_DATA and imports nothing when the bank has two accounts\" | grep -E \"Tests +1 passed\""
+        }
+      ],
+      "sdd": false,
+      "status": "done"
     }
   ]
 }

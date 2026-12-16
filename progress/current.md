@@ -25,7 +25,14 @@
 
 **Nivel de consumo:** medio _(bajo / medio / alto; en alto, qué fases usan `fable`)_
 
-## F74 `categorize-similar` — CERRADA (2026-12-16, sin commit)
+**Feature en curso:** ninguna.
+
+## F75 `bbva-statement` — CERRADA (2026-12-16)
+
+Banco nuevo del humano. El `.xlsx` de BBVA, subido tal cual a Drive, se importa en la única cuenta de BBVA; el concepto junta `Concepto` y `Movimiento` (confirmado por el humano), el saldo sale de `Disponible`. Intent aprobado sin cambios; flujo simple; prueba real con `pnpm run parse-file`: 7 movimientos, 0 filas sin leer. Un archivo que empieza a mitad de un día duplica ese día: sin código, documentado en `docs/archivos-por-banco.md` y en el cabo 10. Reviewer `APPROVED` → [resumen](summaries/bbva-statement.md), [implementación](implementations/bbva-statement.md), [revisión](reviews/bbva-statement.md).
+**Estado:** `done`, línea en `history.md`, roadmap E4 y cabo 10 actualizados. Pendiente fuera de este proyecto: el nombre visible «BBVA» en el frontend.
+
+## F74 `categorize-similar` — CERRADA (2026-12-16, commit `72a30ef`)
 
 Idea 2 del workspace. `GET /api/movements/:id/similar`, de solo lectura, sin migración. Intent y spec aprobados sin cambios; punto 3: al decir que sí, solo se cambian los que ya hay, sin regla. Review 1 `CHANGES_REQUESTED` (un caso de test; una fila de la tabla 🧪 añadida con aprobación del humano), review 2 `APPROVED` → [resumen](summaries/categorize-similar.md), [revisión](reviews/categorize-similar.md).
 **Estado:** `done`, línea en `history.md`, roadmap E6/E8 e idea 2 del workspace actualizados. Correcciones del humano: ninguna (la fila añadida fue una elección suya, no una corrección).

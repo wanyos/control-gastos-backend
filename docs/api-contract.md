@@ -3830,8 +3830,8 @@ cada `<banco>/<año>/`, en el orden en que Drive los lista (por nombre):
 6. **solo entonces** mueve el original a `<banco>/<año>/procesados/`.
 
 > **Qué bancos lee hoy el importador:** `bankinter` (`.xlsx`), `myinvestor`
-> (`.csv`), `n26` (`.csv`), `openbank` (`.xls`) y, desde la feature 46, `revolut`
-> (`.csv`) como **extractos**; y, desde la
+> (`.csv`), `n26` (`.csv`), `openbank` (`.xls`), desde la feature 46, `revolut`
+> (`.csv`) y, desde la feature 75, `bbva` (`.xlsx`) como **extractos**; y, desde la
 > feature 26, `trade-republic` (`.json`) y, desde la feature 29, `myinvestor`
 > (`.json`) como **archivos de producto** —MyInvestor está en los **dos** registros, y
 > es seguro porque sus dos entradas nunca reclaman la misma extensión (`.csv` extracto,
@@ -4718,8 +4718,8 @@ Divisa`; un banco que no reporte saldo (o IBAN) deja esos campos en `null`.
 
 | Campo del resultado | Qué es | Quién lo trae hoy |
 | --- | --- | --- |
-| `accountBalance` (nivel **extracto**) | Saldo **de la cuenta** en la fecha del extracto. Un solo valor por archivo | MyInvestor y N26, de la línea de preámbulo `saldo;<importe>` que escribe el humano; **Openbank, de la fila `Saldo:` de su propio preámbulo**. Bankinter y Revolut: `null` |
-| `balance` (dentro de cada **movimiento**) | Saldo **tras esa línea**. Uno por movimiento | Bankinter, de su columna `Saldo`; **Openbank, de su quinta columna** (desde la feature 31, que revierte la decisión de la F19 de leerlo y tirarlo; ver ADR-028), y **Revolut, de su columna `Saldo`** (feature 46). MyInvestor, N26 y Trade Republic: `null` siempre, porque el archivo no lo trae (ADR-013) |
+| `accountBalance` (nivel **extracto**) | Saldo **de la cuenta** en la fecha del extracto. Un solo valor por archivo | MyInvestor y N26, de la línea de preámbulo `saldo;<importe>` que escribe el humano; **Openbank, de la fila `Saldo:` de su propio preámbulo**. Bankinter, Revolut y BBVA: `null` |
+| `balance` (dentro de cada **movimiento**) | Saldo **tras esa línea**. Uno por movimiento | Bankinter, de su columna `Saldo`; **Openbank, de su quinta columna** (desde la feature 31, que revierte la decisión de la F19 de leerlo y tirarlo; ver ADR-028), **Revolut, de su columna `Saldo`** (feature 46), y **BBVA, de su columna `Disponible`** (feature 75). MyInvestor, N26 y Trade Republic: `null` siempre, porque el archivo no lo trae (ADR-013) |
 
 Son **dos datos distintos y no comparten campo ni nombre**: sumarlos o usar uno
 como sustituto del otro es un error. `accountBalance` es `number | null`, con
@@ -5125,6 +5125,66 @@ idénticas salen las dos), las líneas en blanco se ignoran, y una fila no
 interpretable va a `unparsedRows` (`{ row, reason }`, `row` 1-based contando la
 línea del IBAN y la cabecera) sin detener el resto y **sin consumir
 `daySequence`**.
+
+---
+
+## Qué lee el parser de BBVA
+
+> **Feature "bbva-statement" (2026-12-16).** Convierte el **extracto `.xlsx` de la
+> cuenta de BBVA**, tal cual lo descarga el humano, en movimientos estructurados. El
+> parser **no toca la base de datos, no deduplica y no mueve nada en Drive**: lo que
+> devuelve lo guarda [`POST /api/import`](#post-apiimport). Devuelve el **mismo
+> contrato** `ParsedMovement` / `ParsedStatement` que los demás bancos (ver §Modelo
+> `ParsedMovement`). El banco está en el registro de `src/app.ts` con la extensión
+> `.xlsx`, así que `POST /api/import` **importa** sus archivos en vez de reportarlos
+> como `skipped`. No tiene ruta propia.
+
+**Qué tiene este fichero** (leído con exceljs, con su propio código en
+`src/modules/bbva/bbva.statement.parser.ts`):
+
+- **Una hoja** con una imagen y dos líneas encima de la tabla (un título y la fecha
+  en que se generó el informe). **No se leen.**
+- **La cabecera se busca por nombre**, no por posición. En el archivo del banco
+  está en la fila 5 y empieza en la columna B, con nueve columnas:
+  `F.Valor | Fecha | Concepto | Movimiento | Importe | Divisa | Disponible | Divisa | Observaciones`.
+  Se leen siete; si falta alguna de las siete, el fichero se **rechaza entero**
+  (`VALIDATION_ERROR`, con un mensaje que nombra BBVA y las columnas que faltan).
+  Un archivo que no se puede abrir como `.xlsx`, o sin esa cabecera, también se
+  rechaza entero con `VALIDATION_ERROR`.
+
+| Campo de `ParsedMovement` | De dónde sale |
+| --- | --- |
+| `bookingDate` | `Fecha`, texto `dd/mm/aaaa` → `AAAA-MM-DD` |
+| `valueDate` | `F.Valor`, texto `dd/mm/aaaa` → `AAAA-MM-DD` (en el archivo va **antes** que `Fecha`) |
+| `description` | `Concepto` + un espacio + `Movimiento`, cada uno sin espacios al principio ni al final. Si uno está vacío, queda solo el otro; si los dos lo están, `""` y el movimiento entra igual |
+| `amount` | `Importe`, número con su signo |
+| `type` | del signo de `Importe` (`0` → `neutral`) |
+| `currency` | la **primera** `Divisa`, la que sigue a `Importe` |
+| `balance` | `Disponible`: el saldo tras esa línea |
+
+- **No se leen** `Observaciones` ni la segunda `Divisa` (la del saldo).
+- **Las fechas solo se aceptan como texto `dd/mm/aaaa`** y comprobando que el día
+  existe; **el importe y el saldo, solo como número**, que es como los escribe el
+  banco. Cualquier otra cosa no se adivina: la fila va a `unparsedRows` con su nº
+  de fila de la hoja (`row`, 1-based) y el motivo, y las demás entran. Las filas
+  vacías se saltan.
+- **`accountIban` es siempre `null`**: el archivo no trae IBAN y no se escribe nada
+  en él. La importación usa la **única** cuenta registrada de BBVA, o
+  `MISSING_ACCOUNT_DATA` sin importar nada si hay cero o varias.
+- **`accountBalance` es siempre `null`**: el saldo va en cada línea (`balance`), y
+  con él el importador ancla la cuenta si no lo estaba (ADR-028).
+- El fichero va del **más reciente** al más antiguo, así que `daySequence` se
+  numera con `1` = el **último** del día en el fichero (el más antiguo).
+
+> 🔴 **El día más antiguo del archivo tiene que venir entero.** Si el archivo
+> empieza a mitad de un día y otro archivo trae ese día completo, los movimientos
+> de ese día que están en los dos se guardan **dos veces**: su `daySequence` no
+> coincide y no se reconocen como ya guardados. Comprobado el 2026-12-16 con datos
+> inventados en una base desechable. El día más reciente sí puede venir a medias.
+> Qué hace el humano al descargarlo: `docs/archivos-por-banco.md`.
+
+Otras reglas, idénticas a las de los demás bancos: **no** se deduplica (dos filas
+idénticas salen las dos) y una fila no interpretable **no consume `daySequence`**.
 
 ---
 

@@ -8,7 +8,7 @@
 > El detalle de cada uno vive en su documento, enlazado en la última columna; si
 > los dos se contradicen, manda el documento del formato.
 >
-> **Última revisión:** 2026-09-15 (fila de Revolut, feature 46).
+> **Última revisión:** 2026-12-16 (fila de BBVA, feature 75).
 
 ## Dónde van
 
@@ -34,6 +34,7 @@ se toma por un banco.
 | **Openbank** | se llama `.xls` pero **es HTML** | una tabla HTML, no un Excel | solo el IBAN, en un **comentario HTML de la primera línea**: `<!-- iban;ES… -->`. El saldo lo trae el banco | **cp1252** 🔴 | [runbook](dar-de-alta-un-banco.md) |
 | **Trade Republic** | `.json`, **uno por abono de intereses** (mensual) | lo escribes tú entero; su `.pdf` **se ignora** | todo: plantilla `savings_account` | UTF-8 | [formato](trade-republic-product-files.md) |
 | **Revolut** | `.csv` separado por **`,`** (comillas solo si un campo las necesita) | export del banco, punto decimal; trae el **saldo en cada línea** | solo `iban;…` encima de la cabecera — **con `;`**, una vez. **Nada de `saldo;`**: el archivo ya lo trae. Las filas `DEVUELTO` no entran | **UTF-8** | [runbook](dar-de-alta-un-banco.md) · feature 46 |
+| **BBVA** | `.xlsx` | Excel de verdad, tal cual lo descargas; trae el **saldo en cada línea** (`Disponible`) | **nada**: ni IBAN ni saldo. Va a tu **única** cuenta de BBVA, que tiene que existir antes. 🔴 El archivo tiene que **empezar en un día completo** (ver abajo) | — | [runbook](dar-de-alta-un-banco.md) · feature 75 |
 
 ## Las seis que se olvidan
 
@@ -56,6 +57,25 @@ se toma por un banco.
    `AAAA-MM-DD`, y **ni un marcador `<…>` sin sustituir** — se rechaza el archivo
    y se te dice el campo. Nombre recomendado: `<producto>-AAAA-MM-DD.json` y
    `cuenta-remunerada-AAAA-MM-DD.json`.
+
+## BBVA: el archivo tiene que empezar en un día completo
+
+🔴 El día **más antiguo** de un `.xlsx` de BBVA tiene que venir **entero**, con
+todos sus movimientos. Si el archivo empieza a mitad de ese día y otro archivo
+trae ese mismo día completo, los movimientos de ese día que están en los dos
+archivos **se guardan dos veces**. Al descargarlo, elige un periodo que empiece
+un día antes del que te interesa, o comprueba que el primer día del archivo no
+tiene movimientos fuera.
+
+El día **más reciente** sí puede venir a medias (un archivo descargado a mitad
+del día): al importar después uno que lo trae entero, solo entran los que
+faltaban.
+
+Por qué: dentro de un día, cada movimiento se numera desde el más antiguo de ese
+archivo, y ese número forma parte de lo que dice si un movimiento ya está
+guardado. Si al archivo le faltan los primeros del día, todos los demás de ese
+día llevan otro número y no se reconocen como ya guardados. Comprobado el
+2026-12-16 con datos inventados en una base desechable (feature 75).
 
 ## Y una regla que no es de formato
 
