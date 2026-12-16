@@ -3907,6 +3907,97 @@
           "comando": "pnpm test"
         }
       ]
+    },
+    {
+      "id": 74,
+      "name": "categorize-similar",
+      "title": "Al poner una categoría a un movimiento, ofrecer ponérsela a los demás que son de lo mismo",
+      "sdd": true,
+      "intent": {
+        "_procedencia": "BORRADOR del leader (2026-12-16), escrito a petición del humano («sí, comencemos con [la idea 2]. Prepara el intent») a partir de la idea 2 de ../docs/ideas-de-mejora.md (revisión de Movements del 2026-10-06 y de Review del 2026-10-08). Aprobado por el humano sin cambios el 2026-12-16 («sí, me parece bien»), incluido el nombre `categorize-similar`. [humano] = lo dijo él; [leader] = propuesta del leader, a confirmar. Lo que ya existe en el backend y conviene saber al revisarlo: crear una regla ya la aplica en la misma petición (F60), hay una consulta que dice qué movería una regla antes de crearla (F61, preview) y otra que propone textos de regla a partir de los conceptos (F61, suggestions); y una categoría puesta a mano a un movimiento queda como manual y ninguna regla la cambia después.",
+        "que_quiero": "Que al dar una categoría a un movimiento se pueda poner también a los demás que son de lo mismo: «tengo 20 movimientos que son de lo mismo, con darle la categoría a uno automáticamente se ponga para todos» [humano]. Que la aplicación lo ofrezca con una pregunta en vez de hacerlo sola [leader, propuesto el 2026-10-06 y apuntado en la idea]: me dice cuáles serían los otros y cuántos, y yo digo sí o no [leader]. Hoy se hace en dos pasos y en otra pantalla [humano, en la idea].",
+        "por_que": "Categorizar uno a uno movimientos que son de lo mismo es trabajo repetido, y lo que hoy lo resuelve (crear una regla) está en otra pantalla y no se me ocurre usarlo en el momento [leader, a partir de la idea]. Lo primordial es que los datos sean fiables [humano]: no quiero que, por ahorrarme clics, se categoricen mal movimientos que no tienen que ver [leader].",
+        "como_se_que_esta_bien": [
+          "Cuando pongo una categoría a un movimiento que tiene otros del mismo concepto, la aplicación me dice cuántos y cuáles son antes de tocarlos [leader].",
+          "Cuando digo que sí, todos esos quedan con la misma categoría, y los que no he elegido no cambian [leader].",
+          "Cuando digo que no, solo cambia el movimiento que he tocado [leader].",
+          "Cuando el movimiento no tiene otros del mismo concepto, no se me pregunta nada [leader].",
+          "Un movimiento al que yo ya puse una categoría a mano no me lo cambia sin que yo lo vea en la lista [leader].",
+          "Los totales de movimientos, Overview y Expenses by category de antes cambian solo en el reparto por categoría, no en las sumas [leader]."
+        ],
+        "que_no_quiero": [
+          "Que la aplicación categorice nada sin preguntarme [leader, propuesto en la idea].",
+          "Que se lleve movimientos que no son de lo mismo solo porque comparten una palabra corta [leader, a partir de la regla de 5 caracteres que ya usan las propuestas de regla].",
+          "Que cambie cómo funcionan hoy las reglas, el cierre automático ni las propuestas de regla [leader].",
+          "Tocar el frontend en esta sesión: la pregunta en pantalla va en una sesión suya, después [humano, regla del workspace]."
+        ],
+        "delego_en_agente": [
+          "Cómo se decide qué movimientos «son de lo mismo» que el que he tocado (por ejemplo, con el mismo texto que ya proponen las propuestas de regla). Que lo mida con mis datos y me enseñe con qué acierta y con qué falla, sin copiar cifras ni conceptos reales.",
+          "SIN DECIDIR POR EL HUMANO (llevar a decisions.md como punto a confirmar): si al decir que sí se crea una regla, de modo que los que lleguen en futuras importaciones también se categoricen solos, o si solo se cambian los que ya hay.",
+          "Si los que ya tienen una categoría (puesta a mano, por regla o por el cierre automático) entran en la lista o solo los que no tienen.",
+          "Si hace falta algo nuevo en el backend o basta con lo que ya existe (preview, crear regla, cambiar varios movimientos a la vez). Si basta, que lo diga y la feature se queda en el frontend."
+        ]
+      },
+      "acceptance": [
+        "GET /api/movements/:id/similar responde 200 con { movementId, matchText, movements }: matchText es el texto que daría proposedMatchText (el de las propuestas de regla, F61) y movements son los otros movimientos del mismo type cuya descripción, normalizada como en las reglas, lo contiene; de cualquier cuenta, status, categoría y categorySource, también los que no cuentan en las sumas; nunca el propio. Lista completa, en el orden de GET /api/movements. [frase 1; delego: «qué es de lo mismo», «si los ya categorizados entran», «si hace falta algo en el backend»]",
+        "Cada elemento lleva movementId, accountId, description, bookingDate, amount, categoryId, categoryName y categorySource, para que se vea lo puesto a mano. [frases 1 y 5]",
+        "Sin otros movimientos que contengan el texto, movements es []; un movimiento neutral o del que no sale texto responde matchText null y movements []. [frase 4; R6 añadido]",
+        "La consulta no escribe nada (ni movimientos, ni su updatedAt, ni reglas); id inexistente 404 NOT_FOUND, id mal formado 400 VALIDATION_ERROR. [«que la aplicación categorice nada sin preguntarme»; frase 3]",
+        "Para un movimiento de una propuesta de GET /api/category-rules/suggestions, matchText es el de la propuesta y movements incluye a los demás de ella; proposedMatchText, las reglas, el cierre automático y las propuestas no cambian. [que_no_quiero: palabra corta; no cambiar reglas ni propuestas]",
+        "Encadenado: PATCH /api/movements con el movimiento y una parte de la lista deja a esos la categoría y manual, no cambia los no mandados, y no cambia los totals de GET /api/movements, los period.totals de GET /api/overview ni el amount de GET /api/expenses-by-category. [frases 2 y 6; punto SIN DECIDIR en decisions.md 🔴 3]",
+        "docs/api-contract.md publica la consulta y cómo se usa con PATCH /api/movements; ADR-049 en docs/architecture.md. Sin columna ni tabla nueva (lección 2 no aplica). [regla de contrato del workspace]"
+      ],
+      "status": "done",
+      "checks": [
+        {
+          "descripcion": "Cuando pongo una categoría a un movimiento que tiene otros del mismo concepto, la aplicación me dice cuántos y cuáles son antes de tocarlos [leader].",
+          "comando": "pnpm exec vitest run src/modules/movements/movements.similar.test.ts -t \"lists the other movements of the same type that contain the text of the movement\" | grep -E \"Tests +1 passed\""
+        },
+        {
+          "descripcion": "Cuando pongo una categoría a un movimiento que tiene otros del mismo concepto, la aplicación me dice cuántos y cuáles son antes de tocarlos [leader].",
+          "comando": "pnpm exec vitest run src/modules/movements/movements.similar.test.ts -t \"asking writes nothing\" | grep -E \"Tests +1 passed\""
+        },
+        {
+          "descripcion": "Cuando digo que sí, todos esos quedan con la misma categoría, y los que no he elegido no cambian [leader].",
+          "comando": "pnpm exec vitest run src/modules/movements/movements.similar.test.ts -t \"categorizing the chosen ones leaves them manual and the others untouched\" | grep -E \"Tests +1 passed\""
+        },
+        {
+          "descripcion": "Cuando el movimiento no tiene otros del mismo concepto, no se me pregunta nada [leader].",
+          "comando": "pnpm exec vitest run src/modules/movements/movements.similar.test.ts -t \"answers an empty list when no other movement contains the text\" | grep -E \"Tests +1 passed\""
+        },
+        {
+          "descripcion": "Un movimiento al que yo ya puse una categoría a mano no me lo cambia sin que yo lo vea en la lista [leader].",
+          "comando": "pnpm exec vitest run src/modules/movements/movements.similar.test.ts -t \"each listed movement says its category and where it came from\" | grep -E \"Tests +1 passed\""
+        },
+        {
+          "descripcion": "Los totales de movimientos, Overview y Expenses by category de antes cambian solo en el reparto por categoría, no en las sumas [leader].",
+          "comando": "pnpm exec vitest run src/modules/movements/movements.similar.test.ts -t \"categorizing the chosen ones changes none of the three sums\" | grep -E \"Tests +1 passed\""
+        },
+        {
+          "descripcion": "(añadido) La lista va entera y en el orden de Movements.",
+          "comando": "pnpm exec vitest run src/modules/movements/movements.similar.test.ts -t \"lists every match in the order of GET /api/movements\" | grep -E \"Tests +1 passed\""
+        },
+        {
+          "descripcion": "(añadido) Si de un movimiento no sale texto, o es de importe 0, no hay lista.",
+          "comando": "pnpm exec vitest run src/modules/movements/movements.similar.test.ts -t \"answers no text and an empty list for a neutral movement or one without text\" | grep -E \"Tests +1 passed\""
+        },
+        {
+          "descripcion": "(añadido) Un movimiento que no existe da un error claro.",
+          "comando": "pnpm exec vitest run src/modules/movements/movements.similar.test.ts -t \"answers 404 NOT_FOUND for a movement that does not exist\" | grep -E \"Tests +1 passed\""
+        },
+        {
+          "descripcion": "(añadido) Un número de movimiento mal escrito da un error claro.",
+          "comando": "pnpm exec vitest run src/modules/movements/movements.similar.test.ts -t \"answers 400 VALIDATION_ERROR for an id that is not a positive integer\" | grep -E \"Tests +1 passed\""
+        },
+        {
+          "descripcion": "(añadido) «Lo mismo» es el mismo texto que ya usan las propuestas de regla.",
+          "comando": "pnpm exec vitest run src/modules/movements/movements.similar.test.ts -t \"gives the same text and movements as the rule suggestion it belongs to\" | grep -E \"Tests +1 passed\""
+        },
+        {
+          "descripcion": "(añadido) El contrato de la API publica la consulta.",
+          "comando": "pnpm exec vitest run src/modules/movements/movements.similar.docs.test.ts -t \"api-contract: describes GET /api/movements/:id/similar and how to use it with PATCH /api/movements\" | grep -E \"Tests +1 passed\""
+        }
+      ]
     }
   ]
 }

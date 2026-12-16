@@ -4026,6 +4026,78 @@ Errores: cualquier throw de dominio → error-handler central → respuesta HTTP
     el campo `needsAttention` de §`POST /api/import`); lo comprueba
     `src/modules/needs-attention/needs-attention.docs.test.ts`.
 
+### ADR-049: Qué movimientos son de lo mismo que uno se calcula al leer, con el texto y la comparación de las reglas, y cambiarlos usa `PATCH /api/movements`
+
+- **Fecha:** 2026-12-16
+- **Estado:** aceptada (implementada en la feature #74 `categorize-similar`, SDD;
+  hoja aprobada por el humano el 2026-12-16 sin cambios). Se apoya en ADR-038
+  (`categorySource`) y ADR-039 (una sola función decide qué casa una regla).
+- **Contexto:** al poner la categoría a un movimiento, el humano quiere que la
+  aplicación le diga cuántos y cuáles otros movimientos son del mismo concepto, y
+  que él diga sí o no antes de tocarlos (idea 2 de `docs/ideas-de-mejora.md` del workspace).
+  Casi todo ya existía: cambiar la categoría de varios a la vez
+  (`PATCH /api/movements`, features 47 y 60) y crear una regla viendo antes qué
+  movería (`GET /api/category-rules/preview` y `POST /api/category-rules`, features
+  60 y 61). Faltaba, dado un movimiento, saber cuáles son «de lo mismo»: el texto
+  que lo define solo se veía dentro de una propuesta de
+  `GET /api/category-rules/suggestions`, y solo si juntaba 3 o más movimientos sin
+  regla. Lo primordial para él es que los datos sean fiables: mejor desmarcar que
+  categorizar mal.
+- **Decisión:**
+  1. **Una consulta de solo lectura,** `GET /api/movements/:id/similar`
+     (`src/modules/movements/movements.similar.ts`, `readSimilarMovements`), que
+     devuelve `{ movementId, matchText, movements }`. No hay tabla ni columna
+     nueva, y no escribe nada (ni movimientos, ni su `updatedAt`, ni reglas).
+  2. **«De lo mismo» = contiene el mismo texto que propondría una regla.**
+     `matchText` sale de `proposedMatchText` (feature 61), con su mínimo de 5
+     caracteres, y la lista se filtra con `normalizeForMatch(description).includes(matchText)`,
+     la comparación con la que una regla casa un movimiento. Las dos funciones se
+     importan de `category-rules` **sin modificarlas** (`category-rules` no importa
+     nada de `movements`: no hay ciclo). Así la lista es la que recogería una regla
+     con ese texto, y para un movimiento de una propuesta coincide con ella.
+  3. **Entran todos los del mismo `type`**, de cualquier cuenta, `status`,
+     categoría y `categorySource` (también `manual` y `rule`), y los que no cuentan
+     en las sumas; nunca el propio ni uno de otro `type`. Cada elemento dice su
+     categoría y su `categorySource`, para que el frontend enseñe lo puesto a mano
+     antes de tocarlo y decida qué sale marcado de entrada.
+  4. **Sin lista** (`matchText: null`, `movements: []`) para un movimiento
+     `neutral` o uno de cuya descripción no sale texto.
+  5. **Lista completa, sin paginar, en el orden de `GET /api/movements`**
+     (`movementListOrder`).
+  6. **Cambiar los elegidos es el `PATCH /api/movements` de siempre**, con el
+     movimiento tocado más los elegidos: quedan `manual` y los no mandados no
+     cambian. Ninguna suma cambia. No se cambia una línea de
+     `bulkUpdateMovements`. El humano eligió (punto 3 de
+     `specs/74-categorize-similar/decisions.md`) que al decir que sí solo se
+     cambian los movimientos que ya hay, sin crear regla; eso lo hace el frontend,
+     y el backend sirve igual si un día se quiere también la regla.
+- **Alternativas descartadas:**
+  - **Nada en el backend:** el frontend copiaría la regla de los cinco pasos que
+    saca el texto y buscaría con `GET /api/movements?q=`. Dos definiciones de «lo
+    mismo» en dos proyectos sin código compartido, que pueden separarse; además `q`
+    compara con `descriptionSearch` y no con `normalizeForMatch`. Es lo que ADR-039
+    descartó para las reglas.
+  - **Un campo con el texto en cada movimiento de `GET /api/movements`:** arrastra la
+    misma diferencia de comparación y calcula el texto en cada fila de cada página.
+  - **Una ruta que escriba** (recibe la categoría y la pone a todos): duplicaría
+    `PATCH /api/movements` y quitaría al humano el sí o no de cada uno.
+  - **Agrupar por la descripción entera sin números:** deja fuera variantes de la
+    misma tienda y no evita los fallos medidos.
+  - **Filtrar en el backend los que ya tienen la categoría elegida:** añade
+    validaciones para algo que el cliente hace comparando `categoryId`.
+- **Consecuencias:**
+  - Los fallos medidos al aprobar la hoja (transferencias a una misma persona que
+    el humano reparte entre categorías, el texto genérico de una pasarela de pago,
+    una tienda en dos categorías) salen en la lista; como nada se cambia sin
+    elegirlo, un fallo cuesta desmarcar.
+  - Los elegidos quedan `manual`, así que ninguna regla los vuelve a mover.
+  - Lee todos los movimientos del mismo `type` en cada petición. Si un día pesa, el
+    primer paso es un prefiltro SQL con `descriptionSearch` confirmado con
+    `normalizeForMatch`, que no cambia el resultado.
+  - Contrato en `docs/api-contract.md` (§`GET /api/movements/:id/similar` y una
+    línea en §`GET /api/movements`); lo comprueba
+    `src/modules/movements/movements.similar.docs.test.ts`.
+
 ## Qué NO hacer
 
 - **No importar el cliente de Prisma en una ruta.** El acceso a datos vive en

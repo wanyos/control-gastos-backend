@@ -25,7 +25,12 @@
 
 **Nivel de consumo:** medio _(bajo / medio / alto; en alto, qué fases usan `fable`)_
 
-## F73 `needs-attention-checked` — CERRADA (2026-12-06, sin commit)
+## F74 `categorize-similar` — CERRADA (2026-12-16, sin commit)
+
+Idea 2 del workspace. `GET /api/movements/:id/similar`, de solo lectura, sin migración. Intent y spec aprobados sin cambios; punto 3: al decir que sí, solo se cambian los que ya hay, sin regla. Review 1 `CHANGES_REQUESTED` (un caso de test; una fila de la tabla 🧪 añadida con aprobación del humano), review 2 `APPROVED` → [resumen](summaries/categorize-similar.md), [revisión](reviews/categorize-similar.md).
+**Estado:** `done`, línea en `history.md`, roadmap E6/E8 e idea 2 del workspace actualizados. Correcciones del humano: ninguna (la fila añadida fue una elección suya, no una corrección).
+
+## F73 `needs-attention-checked` — CERRADA (2026-12-06, commit `9649119`)
 
 **Qué se hizo:** marca «lo he mirado» (`POST /api/needs-attention/checks`, `DELETE /api/needs-attention/checks/:id`) para compras sin certeza, depósitos dudosos y tramos sin datos; lo marcado sale en el bloque `checked` y no cuenta como pendiente. Tabla nueva `NeedsAttentionCheck` (migración `20261206120000_needs_attention_check`). Intent y spec aprobados sin cambios; lotes A y B; review 1 `CHANGES_REQUESTED` (3 tests), review 2 `APPROVED` → [resumen](summaries/needs-attention-checked.md), [implementación](implementations/needs-attention-checked.md), [revisión](reviews/needs-attention-checked.md).
 **Estado:** `done`, línea en `history.md`, roadmap E5/E8 y deber del humano (aplicar la migración) anotados. Correcciones del humano: ninguna, no hay lecciones que proponer.

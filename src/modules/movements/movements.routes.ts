@@ -10,6 +10,7 @@ import {
   confirmAllMovementsBodyProperties,
   confirmAllMovementsSchema,
   listMovementsSchema,
+  similarMovementsSchema,
   updateMovementBodyProperties,
   updateMovementSchema,
 } from './movements.schema.js'
@@ -20,6 +21,7 @@ import {
   movementsDb,
   updateMovement,
 } from './movements.service.js'
+import { readSimilarMovements } from './movements.similar.js'
 import type {
   BulkUpdateMovementsBody,
   ConfirmAllMovementsBody,
@@ -82,6 +84,7 @@ function assertStrictBoolean(body: unknown, property: string): void {
  *   PATCH /api/movements
  *   POST  /api/movements/confirm-all
  *   PATCH /api/movements/:id
+ *   GET   /api/movements/:id/similar
  *
  * The bank fact is read-only: a movement that does not come from the bank must
  * not exist, so there is still no create nor delete endpoint — both legs of a
@@ -104,6 +107,8 @@ function assertStrictBoolean(body: unknown, property: string): void {
  * and `ownership=doubtful` lists only the doubtful ones.
  * Since feature 71 the totals leave out the investment purchases of the banks
  * of the registry, and each listed movement says it (`investmentPurchase`).
+ * Since feature 74 `GET /:id/similar` lists, read only, the other movements
+ * that contain the text of one (see `movements.similar.ts`).
  */
 export default async function movementsRoutes(
   fastify: FastifyInstance,
@@ -167,6 +172,15 @@ export default async function movementsRoutes(
     },
     async (request) => {
       return updateMovement(db, request.params.id, request.body)
+    },
+  )
+
+  // Feature 74: read only. Changing the chosen ones is `PATCH /` above.
+  fastify.get<{ Params: MovementIdParams }>(
+    '/:id/similar',
+    { schema: similarMovementsSchema },
+    async (request) => {
+      return readSimilarMovements(db, request.params.id)
     },
   )
 }

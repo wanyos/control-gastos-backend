@@ -157,3 +157,12 @@ export const bulkUpdateMovementsWritableProperties: readonly string[] = [
   'status',
   'excludedFromTotals',
 ]
+
+/**
+ * `GET /api/movements/:id/similar` (feature 74): no querystring and no body,
+ * only the id, validated exactly as in `PATCH /api/movements/:id` so a
+ * malformed one is the same 400 (R8).
+ */
+export const similarMovementsSchema = {
+  params: updateMovementSchema.params,
+} as const

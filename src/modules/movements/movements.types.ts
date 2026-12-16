@@ -331,3 +331,34 @@ export interface SerializedMovement {
   account: EmbeddedAccount
   category: EmbeddedCategory | null
 }
+
+/**
+ * Feature 74: one of the other movements that contain the text of the asked
+ * one, as `GET /api/movements/:id/similar` lists it (R4). `categorySource`
+ * says whether its category was set by hand, so the client can show it before
+ * changing it.
+ */
+export interface SimilarMovement {
+  movementId: number
+  accountId: number
+  /** As stored. */
+  description: string
+  /** `YYYY-MM-DD`. */
+  bookingDate: string
+  /** Positive decimal string with two decimals, as in `GET /api/movements`. */
+  amount: string
+  categoryId: number | null
+  categoryName: string | null
+  categorySource: CategorySource | null
+}
+
+/**
+ * Feature 74: the answer of `GET /api/movements/:id/similar` (R1). `matchText`
+ * is `null`, and `movements` empty, for a neutral movement or one whose
+ * description gives no text (R6).
+ */
+export interface SimilarMovements {
+  movementId: number
+  matchText: string | null
+  movements: SimilarMovement[]
+}

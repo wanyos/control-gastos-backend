@@ -1169,6 +1169,12 @@ marcarlo a mano y aunque el producto sea nuevo: ver
 Los parámetros no cambian; `hideNotCounted` tampoco: una compra sin marcar ni
 emparejar sale siempre.
 
+Desde la feature 74 `categorize-similar` (2026-12-16), para saber qué otros
+movimientos contienen el mismo texto que uno, antes de ponerles a todos la misma
+categoría, está
+[`GET /api/movements/:id/similar`](#get-apimovementsidsimilar). Esta lista no
+cambia.
+
 **Parámetros de querystring** (todos opcionales, combinables entre sí):
 
 | Parámetro   | Tipo                                     | Qué filtra                                                       |
@@ -1682,6 +1688,135 @@ resultado.
 > movimientos a la vez, [`PATCH /api/movements`](#patch-apimovements) (feature
 > 47); y desde la feature 62, solo por `PATCH /api/movements/:id`,
 > `ownershipDecision`. Ninguno toca el hecho bancario ni el saldo.
+
+---
+
+### `GET /api/movements/:id/similar`
+
+**Desde la feature 74** `categorize-similar` (2026-12-16). Para un movimiento, dice
+**qué otros movimientos contienen su mismo texto**: el texto que saldría de él en
+una regla propuesta, y la lista de los demás movimientos que lo contienen, cada uno
+con su categoría y de dónde salió. Sirve para preguntar, al poner la categoría a un
+movimiento, si se quiere poner también a los demás antes de tocarlos.
+
+Es **de solo lectura**: **no categoriza nada** y **no escribe nada** en la base (ni
+movimientos, tampoco su `updatedAt`, ni reglas, ni categorías). Se calcula cada
+vez que se pide; no se guarda. Para cambiar los elegidos se usa
+[`PATCH /api/movements`](#patch-apimovements) (ver «Cómo se usa», abajo).
+
+Sin querystring ni body. `:id` es el id del movimiento.
+
+**De dónde sale `matchText`.** Es el texto que se sacaría de la descripción del
+movimiento para una regla propuesta, con los mismos cinco pasos de
+[`GET /api/category-rules/suggestions`](#get-apicategory-rulessuggestions)
+(«Cómo se saca el texto propuesto»), incluido su mínimo de 5 caracteres. Es
+**`null`** cuando el movimiento es `neutral` (no se le puede poner categoría) o
+cuando de su descripción no sale texto (todas sus palabras llevan algún dígito, o
+el texto queda en menos de 5 caracteres); entonces `movements` es `[]`.
+
+**Qué entra en `movements`.** Todos los **otros** movimientos del **mismo `type`**
+(gasto con gasto, ingreso con ingreso) cuya descripción **contiene** `matchText`,
+comparada igual que una regla casa un movimiento (minúsculas, sin tildes, sin
+espacios en los extremos). Así, la lista es la que recogería una regla con ese
+texto si pudiera tocarlos todos. Entran de **cualquier cuenta**, cualquier
+`status`, cualquier categoría y **cualquier `categorySource`**: también los puestos
+a mano (`"manual"`) y los puestos por una regla (`"rule"`), y también los que no
+cuentan en las sumas (`excludedFromTotals: true` o emparejados como traspaso). **No
+entra nunca el propio movimiento pedido** ni uno de otro `type`. Si ninguno lo
+contiene, `movements: []`.
+
+La lista va **completa, sin acotar ni paginar**, en el **mismo orden que
+[`GET /api/movements`](#get-apimovements)**: `bookingDate` descendente,
+`daySequence` descendente con los nulos detrás, `id` descendente.
+
+Si el movimiento pedido está en una propuesta de
+[`GET /api/category-rules/suggestions`](#get-apicategory-rulessuggestions), su
+`matchText` es el de esa propuesta y los demás movimientos de la propuesta están en
+`movements` (aquí además salen los que la propuesta no cuenta: los `"manual"`, los
+`"rule"` y los que ya casa otra regla).
+
+**Respuesta 200** (ejemplo inventado):
+
+```json
+{
+  "movementId": 512,
+  "matchText": "papeleria inventada",
+  "movements": [
+    {
+      "movementId": 530,
+      "accountId": 3,
+      "description": "PAPELERIA INVENTADA TDA 0388",
+      "bookingDate": "2026-08-21",
+      "amount": "6.85",
+      "categoryId": null,
+      "categoryName": null,
+      "categorySource": null
+    },
+    {
+      "movementId": 497,
+      "accountId": 5,
+      "description": "Compra Papelería Inventada 2291",
+      "bookingDate": "2026-07-09",
+      "amount": "14.30",
+      "categoryId": 4,
+      "categoryName": "Otros gastos",
+      "categorySource": "closing"
+    },
+    {
+      "movementId": 461,
+      "accountId": 3,
+      "description": "PAPELERIA INVENTADA TDA 0417",
+      "bookingDate": "2026-06-02",
+      "amount": "3.95",
+      "categoryId": 12,
+      "categoryName": "Material de oficina",
+      "categorySource": "manual"
+    }
+  ]
+}
+```
+
+| Campo | Tipo | Qué es |
+| --- | --- | --- |
+| `movementId` | number | El id pedido. |
+| `matchText` | string \| null | El texto del movimiento, ya normalizado (el que guardaría `POST /api/category-rules` con él). `null` si es `neutral` o de su descripción no sale texto. |
+| `movements` | array | Los otros movimientos que lo contienen, como se explica arriba. |
+| `movements[].movementId` | number | Id del movimiento. |
+| `movements[].accountId` | number | Su cuenta. |
+| `movements[].description` | string | Tal como está guardada. |
+| `movements[].bookingDate` | string | `YYYY-MM-DD`. |
+| `movements[].amount` | string | Decimal **positivo** con dos decimales, como en [`GET /api/movements`](#get-apimovements). |
+| `movements[].categoryId` | number \| null | Su categoría ahora; `null` sin categoría. |
+| `movements[].categoryName` | string \| null | El nombre de esa categoría; `null` sin categoría. |
+| `movements[].categorySource` | `"manual"` \| `"rule"` \| `"closing"` \| null | De dónde salió su categoría, igual que en [`Movement`](#movement): `"manual"` dice que la puso el humano. |
+
+**Cómo se usa.**
+
+- **Para cambiar los elegidos**, el cliente manda
+  [`PATCH /api/movements`](#patch-apimovements) con `ids` = el movimiento pedido
+  más los de `movements` que se hayan elegido, y el `categoryId`. Esos quedan con
+  esa categoría y `categorySource: "manual"` (así que **ninguna regla los vuelve a
+  mover**); los de la lista que no se mandan **no cambian** (ni su categoría, ni su
+  `categorySource`, ni su `updatedAt`). Ninguna suma cambia: los `totals` de
+  [`GET /api/movements`](#get-apimovements), los `period.totals` de
+  [`GET /api/overview`](#get-apioverview) y el `amount` de
+  [`GET /api/expenses-by-category`](#get-apiexpenses-by-category) siguen iguales;
+  solo cambia el reparto por categoría. `PATCH /api/movements` admite como mucho
+  200 ids por petición: con más, se manda en varias, y cada una es todo o nada por
+  separado.
+- **Los que ya tienen la categoría elegida** los descarta el cliente comparando el
+  `categoryId` de cada elemento; esta consulta no recibe la categoría.
+- **Para que los que lleguen después se categoricen solos**, una regla con ese
+  `matchText`: [`GET /api/category-rules/preview`](#get-apicategory-rulespreview)
+  para ver qué haría y [`POST /api/category-rules`](#post-apicategory-rules) para
+  crearla. Esta consulta no crea ninguna.
+
+**Errores:**
+
+| Código HTTP | `code`             | Cuándo                                                   |
+| ----------- | ------------------ | -------------------------------------------------------- |
+| 400         | `VALIDATION_ERROR` | `:id` no es un entero mayor o igual que 1 (`0`, `-1`, `abc`). |
+| 404         | `NOT_FOUND`        | No existe ningún movimiento con ese id.                  |
 
 ---
 
