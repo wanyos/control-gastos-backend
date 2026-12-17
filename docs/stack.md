@@ -120,6 +120,8 @@
 - **Motor:** PostgreSQL **17** (imagen `postgres:17-alpine` en `docker-compose.yml`).
 - **Local:** `docker compose up -d` levanta el contenedor `gastos-postgres`
   en **`localhost:5434`** (BD `gastos`, credenciales `postgres` / `postgres`).
+  El puerto se publica solo en `127.0.0.1`: desde otro equipo de la red no se
+  puede conectar (cambiado el 2026-12-17).
 - **Por qué 5434 y no 5432 (decidido por el humano, 2026-07-10):** en esta
   máquina `5432` lo ocupa un PostgreSQL 17.6 nativo de Windows (servicio
   `postgresql-x64-17`) y `5433` el relay de WSL/Docker. El contenedor se
