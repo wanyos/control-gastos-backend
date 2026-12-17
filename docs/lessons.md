@@ -7,8 +7,8 @@
 > las entradas `activa` dirigidas a él (columna *Agente*) o a `todos`.
 >
 > **Quién escribe:** el `leader`, al cerrar una feature, y **solo lo que el
-> humano aprueba** (ver `.claude/agents/leader.md §Las correcciones del humano
-> se apuntan`). El comando `/lessons` propone limpiezas, pero tampoco escribe
+> humano aprueba** (ver `agents/leader.md` del plugin `harness`, `§Las correcciones del humano
+> se apuntan`). El comando `/harness:lessons` propone limpiezas, pero tampoco escribe
 > sin aprobación.
 >
 > **El update del harness no lo toca nunca:** lo crea si falta y a partir de ahí
@@ -30,7 +30,7 @@ Una fila por lección, en lenguaje llano:
   pasa a `en plantilla v<versión>`, porque ya la cumple el propio agente.
 
 Si el archivo pasa de ~20 entradas activas, deja de leerse con atención: es la
-señal para lanzar `/lessons` y consolidar.
+señal para lanzar `/harness:lessons` y consolidar.
 
 ## Entradas
 

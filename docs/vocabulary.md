@@ -1,13 +1,15 @@
 # Vocabulario aprobado
 
 > **Qué es este archivo.** La lista de términos que el humano ha aprobado para
-> nombrar acciones, mecanismos y conceptos de este proyecto.
+> nombrar acciones, mecanismos y conceptos de este proyecto. Los del propio
+> harness (`checks`, `/harness:lessons`…) están en `reglas-comunes-1.md` (plugin
+> `harness`) §Vocabulario.
 >
-> **Si una palabra no está aquí, no está aprobada** y no se usa: se describe la
-> cosa literalmente (qué archivo, qué hace, cuándo se ejecuta).
+> **Si una palabra no está aquí ni allí, no está aprobada** y no se usa: se
+> describe la cosa literalmente (qué archivo, qué hace, cuándo se ejecuta).
 >
-> La regla que obliga a esto está en [`../CLAUDE.md`](../CLAUDE.md)
-> §Vocabulario. Creado el **2026-08-30**, a petición del humano.
+> La regla que obliga a esto está en `reglas-comunes-1.md` (plugin
+> `harness`) §Vocabulario. Creado el **2026-08-30**, a petición del humano.
 
 ## Cómo se añade un término
 
@@ -64,7 +66,7 @@ el **2026-09-01**: seis subieron a §Términos aprobados con una definición cer
 «protección» quedó rechazada. Se listaban aquí desde el 2026-08-30.
 
 ⚠️ **Lo que aprobar estas palabras NO significa.** No abre la puerta a inventar más:
-la regla de [`../CLAUDE.md`](../CLAUDE.md) §Vocabulario sigue igual de vigente para
+la regla de `reglas-comunes-1.md` (plugin `harness`) §Vocabulario sigue igual de vigente para
 la siguiente palabra que a alguien le apetezca usar. Y no legaliza usarlas **con
 otro significado** que el de la tabla: si hace falta nombrar algo que no encaja en
 ninguna, se describe entero y se propone.

@@ -709,7 +709,7 @@ describe('GET /api/expenses-by-category', () => {
     })
     await seed(account.id, {
       date: '2025-09-18',
-      amount: '120.48',
+      amount: '137.92',
       description: 'APORTACION FONDO FICTICIO',
       productId: fund.id,
       categoryId: savings.id,

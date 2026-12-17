@@ -344,7 +344,7 @@ Por cada banco nuevo:
 
 1. Su carpeta en Drive ([`docs/dar-de-alta-un-banco.md`](./dar-de-alta-un-banco.md)) — **tú**.
 2. Una muestra real del fichero delante — **tú** (sin ella no se escribe el spec:
-   [`docs/specs.md`](./specs.md) §Regla 4). Desde la F52 las muestras **no se guardan
+   `proceso/specs.md` del plugin `harness`, §Regla 4). Desde la F52 las muestras **no se guardan
    en ninguna carpeta del proyecto**: están en tu Drive, y para pasar una por un
    parser nuevo se usa `pnpm run parse-file <banco> <ruta-del-archivo>`.
 3. Su módulo `src/modules/<banco>/`, que emite el contrato común — **una feature**.
@@ -356,7 +356,7 @@ Por cada banco nuevo:
 Los dos primeros bancos se hicieron en pasos separados (leer → parsear →
 guardar) y **estuvo bien**: la F5 puso el fichero real delante y por eso la F6
 salió a la primera, en vez de reescribirse dos veces como pasó cuando se redactó
-sobre un formato supuesto ([`docs/specs.md`](./specs.md) §Regla 4).
+sobre un formato supuesto (`proceso/specs.md` del plugin `harness`, §Regla 4).
 
 Pero eso era **coste de arranque, y ya está pagado.** La fontanería (F3, F4, F5)
 es agnóstica del banco, el modelo existe (F8) y a partir de F11 hay un contrato

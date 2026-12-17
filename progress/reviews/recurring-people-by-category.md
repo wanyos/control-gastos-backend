@@ -46,7 +46,7 @@
   de la F58 sin cambios); con otra categoría va a su entrada de `variable`,
   sumada con los demás gastos de esa categoría (test `moves a transfer with any
   other category…`, que comprueba movimientos, meses y `monthlyCost`). Los dos
-  nombres existen en `src/modules/categories/categories.seed.ts:24,27`.
+  nombres existen en `src/modules/categories/categories.seed.ts`, líneas 24 y 27.
 - Recibos y traspasos emparejados: el diff de los tests existentes solo añade
   líneas; `src/modules/transfers/` sin cambios (`git diff HEAD --stat` vacío).
 - La consulta no escribe: el servicio no tiene `create`/`update`/`delete`/`upsert`

@@ -5,7 +5,7 @@
     "one_feature_at_a_time": true,
     "require_tests_to_close": true,
     "require_approved_spec_to_implement": true,
-    "human_writes_intent_first": "Toda feature DEBE tener un bloque 'intent' escrito por el humano ANTES de que el leader derive 'acceptance'. El leader traduce la intención a criterios técnicos; NUNCA se inventa el QUÉ. Si una feature no tiene 'intent', el leader se detiene y lo pide. Ver docs/intent-template.md.",
+    "human_writes_intent_first": "Toda feature DEBE tener un bloque 'intent' escrito por el humano ANTES de que el leader derive 'acceptance'. El leader traduce la intención a criterios técnicos; NUNCA se inventa el QUÉ. Si una feature no tiene 'intent', el leader se detiene y lo pide. Ver proceso/intent-template.md (plugin harness).",
     "valid_status": [
       "pending",
       "spec_ready",

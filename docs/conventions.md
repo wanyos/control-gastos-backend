@@ -477,7 +477,8 @@ class NotFoundError extends AppError {
 
 ## Commits
 
-- Sin firma de coautoría de agente: la regla general está en `CLAUDE.md`.
+- Sin firma de coautoría de agente: la regla general está en las reglas
+  comunes del plugin `harness`.
 - **Los 12 commits anteriores a `ec5c786` sí llevan el trailer
   `Co-Authored-By: Claude`** (el último, `c3db02f`, del 2026-08-12). Se decidió
   el 2026-08-13 no reescribir el histórico para quitarlo: se quedan como están.

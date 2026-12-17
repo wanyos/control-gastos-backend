@@ -102,7 +102,7 @@ que impida aprobar.
 
 **Veredicto:** APPROVED
 Comprobado: los tres pasajes rechazados ya son ciertos (`docs/api-contract.md:297-300`
-nota de traspasos, `:1055` y `:1127` filas `excludedFromTotals` de los dos `PATCH`). Las
+nota de traspasos y las filas `excludedFromTotals` de los dos `PATCH`). Las
 dos frases más que corrigió el implementer también son ciertas: la entrada de la F49 en
 `GET /api/movements` (`:761-762`) y el campo `transfers` de `POST /api/import`
 (`:2226-2229`). Busqué otra vez la misma afirmación con

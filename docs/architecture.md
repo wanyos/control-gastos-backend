@@ -1210,7 +1210,7 @@ Errores: cualquier throw de dominio → error-handler central → respuesta HTTP
      fichero se mueve solo tras persistir sus movimientos, y por eso
      `POST /api/ingestion/process` **deja de mover**: se queda como descarga de la
      copia cruda, que es lo que permite inspeccionar el fichero de un banco del que
-     todavía no hay parser (regla 4 de `docs/specs.md`). Un fichero con filas no
+     todavía no hay parser (regla 4 de `proceso/specs.md`, del plugin `harness`). Un fichero con filas no
      interpretables **sí** se mueve: se importa lo bueno y se reporta el resto.
   5. **Ninguna cuenta se crea sin IBAN, por ninguna vía.** El IBAN viaja en el
      fichero (en MyInvestor, la línea `iban;…` del preámbulo) y basta escribirlo

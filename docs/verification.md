@@ -4,7 +4,7 @@
 > Toda feature termina con evidencia ejecutable, no con afirmaciones.
 >
 > **Estado:** test runner configurado (**Vitest**, 2026-07-10). `pnpm test`
-> ejecuta la suite y `./init.sh` la corre en su paso 5. Ver `docs/stack.md`
+> ejecuta la suite y `./init.sh` la corre en su paso 6. Ver `docs/stack.md`
 > §Testing para la configuración.
 
 ## Niveles de verificación
@@ -102,7 +102,7 @@ curl -s http://localhost:3000/health/db    # -> {"status":"ok","database":"up"}
 Verde = el proceso responde (`/health`) y la base de datos está accesible
 (`/health/db`).
 
-#### La prueba real en este proyecto (`CHECKPOINTS.md` §C4 bis)
+#### La prueba real en este proyecto (`proceso/CHECKPOINTS.md` del plugin `harness`, §C4 bis)
 
 En este proyecto, «datos de fuera del código» son sobre todo los **archivos de
 banco** que descarga el humano y sus archivos de producto: toda feature que
@@ -143,7 +143,7 @@ El implementer documenta el mapa en `progress/implementations/<name>.md`:
 - R3 → `test_zzz`
 ```
 
-Ver `docs/specs.md` para el proceso SDD completo y la notación EARS.
+Ver `proceso/specs.md` (plugin `harness`) para el proceso SDD completo y la notación EARS.
 
 ## Anti-patrones (no hacer)
 
@@ -163,16 +163,19 @@ Ver `docs/specs.md` para el proceso SDD completo y la notación EARS.
 
 En Windows se ejecuta con **Git Bash** o **WSL** (`init.sh` es un script bash).
 
-Qué comprueba hoy en este proyecto (detecta stack `node` + `tsconfig.json`):
+`./init.sh` es un envoltorio: la verificación está en el plugin `harness`
+(`bin/harness-init`). Qué comprueba hoy en este proyecto (detecta stack `node` +
+`tsconfig.json`):
 
 1. Detecta el stack y el runtime (Node) y el gestor de paquetes (`pnpm`, por
    la presencia de `pnpm-lock.yaml`).
-2. Verifica que existen los archivos base del arnés (`AGENTS.md`,
-   `CHECKPOINTS.md`, `feature_list.json`, `progress/current.md`, `docs/*.md`).
+2. Verifica que existen los archivos base del arnés (`feature_list.json`,
+   `progress/current.md`, `docs/*.md`) y los del plugin (`proceso/`).
 3. Valida `feature_list.json` (estados válidos, máx. 1 `in_progress`, specs
    presentes para features `sdd`).
 4. Ejecuta **`npx tsc --noEmit`** (type check estricto).
-5. Ejecuta **`pnpm test`** (Vitest): la suite completa debe pasar al 100%. Antes
+5. Ejecuta **`pnpm run lint`** y **`pnpm run format:check`**.
+6. Ejecuta **`pnpm test`** (Vitest): la suite completa debe pasar al 100%. Antes
    de la suite se preparan solas las bases desechables, y al terminar se comprueba
    que la base del humano quedó **exactamente** igual (ADR-027). No hay ningún paso
    manual añadido.
